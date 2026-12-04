@@ -1,0 +1,10 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/ofertas-trabajo/angular",
+  "query_keys": [],
+  "http": 200,
+  "account_navigation": true,
+  "offer_links": 30
+}

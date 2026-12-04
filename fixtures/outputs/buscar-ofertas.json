@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "items": [
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "company": "Empresa Ficticia A",
+        "date": "27/11/2026",
+        "location": "100% remoto",
+        "role": "Analista",
+        "salary": null,
+        "applied": false,
+        "url": "https://www.tecnoempleo.com/fullstack-angular-java-kafka-ficticia/angular/rf-[redactado]",
+        "remote": true
+      },
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "company": "Empresa Ficticia B",
+        "date": "27/11/2026",
+        "location": "100% remoto",
+        "role": "Analista Programador",
+        "salary": "30.000€ - 42.000€ b/a",
+        "applied": false,
+        "url": "https://www.tecnoempleo.com/desarrollador-angular-java-claude-code-cas-trainin/springboot-ia/rf-[redactado]",
+        "remote": true
+      },
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "company": "Empresa Ficticia C",
+        "date": "27/11/2026",
+        "location": "100% remoto",
+        "role": "Analista Programador",
+        "salary": null,
+        "applied": false,
+        "url": "https://www.tecnoempleo.com/fullstack-senior-java-angular-ia-grupo-ns/cloud-aws/rf-[redactado]",
+        "remote": true
+      }
+    ],
+    "items_on_page": 20,
+    "total": 20,
+    "next_url": null,
+    "path": "/ofertas-trabajo/",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]"
+  },
+  "error": null
+}

@@ -1,0 +1,27 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/verenvios.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/verenvios.php",
+      "fields": [
+        {
+          "name": "ordenar",
+          "type": "hidden"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/profesionales/verenvios.php",
+      "fields": []
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "gestionar-candidaturas-espontaneas": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

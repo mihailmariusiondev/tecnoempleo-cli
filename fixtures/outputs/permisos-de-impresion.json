@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/imper.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/imper.php",
+        "fields": [
+          {
+            "name": "impe",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": true
+            }
+          },
+          {
+            "name": "impe",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": false
+            }
+          },
+          {
+            "name": "impe",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

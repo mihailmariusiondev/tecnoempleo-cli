@@ -1,0 +1,76 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/_ajax/select_ajax.php",
+    "unresolved_catalogs": [],
+    "catalogs": [
+      {
+        "name": "cpais",
+        "action": "get_pais_list",
+        "options": [
+          {
+            "label": "[redactado]",
+            "value": "",
+            "selected": false
+          },
+          {
+            "label": "[redactado]",
+            "value": "[redactado]",
+            "selected": true
+          },
+          {
+            "label": "[redactado]",
+            "value": "[redactado]",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "cprovincia",
+        "action": "get_provincia_list",
+        "options": [
+          {
+            "label": "[redactado]",
+            "value": "",
+            "selected": false
+          },
+          {
+            "label": "[redactado]",
+            "value": "[redactado]",
+            "selected": false
+          },
+          {
+            "label": "[redactado]",
+            "value": "[redactado]",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "cpais2",
+        "action": "get_pais_list",
+        "options": [
+          {
+            "label": "[redactado]",
+            "value": "",
+            "selected": true
+          },
+          {
+            "label": "[redactado]",
+            "value": "[redactado]",
+            "selected": false
+          },
+          {
+            "label": "[redactado]",
+            "value": "[redactado]",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

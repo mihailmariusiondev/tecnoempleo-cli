@@ -1,0 +1,43 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/enviar-amigo.php",
+    "field_names": [
+      "refer"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/enviar-amigo.php",
+        "fields": [
+          "refer",
+          ""
+        ]
+      }
+    ]
+  },
+  "evidencia": "enviar-oferta-a-un-amigo.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/enviar-amigo.php",
+        "method": "POST",
+        "fields": [
+          [
+            "refer",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "items": [
+      {
+        "reference": "fixture0000000000001",
+        "title": "Oferta ficticia 1",
+        "status": "En proceso",
+        "detail": [
+          "Detalle ficticio 1.1",
+          "Detalle ficticio 1.2",
+          "Detalle ficticio 1.3",
+          "Detalle ficticio 1.4",
+          "Detalle ficticio 1.5"
+        ]
+      },
+      {
+        "reference": "fixture0000000000002",
+        "title": "Oferta ficticia 2",
+        "status": "En proceso",
+        "detail": [
+          "Detalle ficticio 2.1",
+          "Detalle ficticio 2.2",
+          "Detalle ficticio 2.3",
+          "Detalle ficticio 2.4",
+          "Detalle ficticio 2.5"
+        ]
+      },
+      {
+        "reference": "fixture0000000000003",
+        "title": "Oferta ficticia 3",
+        "status": "En proceso",
+        "detail": [
+          "Detalle ficticio 3.1",
+          "Detalle ficticio 3.2",
+          "Detalle ficticio 3.3",
+          "Detalle ficticio 3.4",
+          "Detalle ficticio 3.5"
+        ]
+      }
+    ],
+    "next_url": "https://www.tecnoempleo.com/profesionales/segui.php?pagina=2",
+    "text": "Ejemplo ficticio de candidaturas"
+  },
+  "error": null
+}

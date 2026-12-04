@@ -1,0 +1,30 @@
+# Changelog
+
+## Unreleased
+
+- Add `selftest` for offline response replay and paced live checking of candidate read tasks.
+- `mis-candidaturas`: archived and external applications show no status badge, so `status` is optional (null) instead of drift on pages that hold one; «Leído:» is no longer taken as a status; the last card of a page ends at the «Resultado:» footer instead of swallowing the certificate text. `mensajes-con-empresas` no longer warns on the empty inbox.
+- Return optional response drift as structured warnings by default. Required field drift exits 4 with the command and field, including in selftest rows.
+- Skip candidate session renewal for public reads. Stop on challenge redirects with exit 5 and a saved cooldown.
+- Accept a saved native questionnaire form for an offline field-level preview.
+- Add optional company URLs to search items and offer details when the site provides company links. Allow a read to target a dedicated Chrome tab.
+
+- Command audit: no commands removed. All 29 task/setup commands and 78 advanced commands are discoverable through native help.
+- Breaking preview behavior: write commands preview offline by default, with or without `--dry-run`. Use `--live-form` for the previous current-form behavior of CV, questionnaire and registration previews. Application submission still requires `--send`.
+
+- `--no-relogin`: an expired session fails with exit 3 instead of the Chrome autofill login (default unchanged).
+- `mensajes-con-empresas` returns `items` and `count` next to the page text.
+- `mis-cvs` `editors`: one entry per CV section (`editor`, `urls`, `items` with ids) instead of 68 links with repeated labels.
+- `buscar-ofertas` help says Tecnoempleo has no salary filter.
+- Eval: 3 new tasks plus 1 known-uncovered row (withdraw an application: the portal has no withdraw action); 97.7 % against 90.7 % for the 1.1.0 help.
+
+## 1.1.0 (2026-11-29)
+
+- Task layer: `tecnoempleo --help` lists only 27 task commands (plus `doctor` and `drift`) grouped by job-hunt task, each with a task description and its arguments. No new route: the task layer is a curated set of existing commands, and none of them reaches the registration routes (`apply` still needs a saved or loaded form and posts only with `--send`).
+- `tecnoempleo api --help` lists the endpoint layer; `tecnoempleo api COMMAND` and the old `tecnoempleo COMMAND` run the same command.
+- Agent eval (`evals/`): 40 tasks, 97.5 % with the task layer against 50.0 % with the old help.
+- MIT licence, security policy.
+
+## 1.0.0 (2026-11-28)
+
+- First packaged release: named commands for the observed candidate endpoints, envelope v2 and the family exit table, previews before every write, `doctor`, `drift`, offline test suite.

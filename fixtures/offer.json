@@ -1,0 +1,54 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/{offer}/{technologies}/rf-{reference}",
+  "query_keys": [],
+  "http": 200,
+  "account_navigation": true,
+  "forms": [
+    {
+      "id": null,
+      "method": "GET",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/validacion_enviar.php",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "refer",
+          "type": "hidden"
+        },
+        {
+          "name": "TK",
+          "type": "hidden"
+        },
+        {
+          "name": "",
+          "type": "submit"
+        }
+      ]
+    },
+    {
+      "id": null,
+      "method": "GET",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/validacion_enviar.php",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "refer",
+          "type": "hidden"
+        },
+        {
+          "name": "TK",
+          "type": "hidden"
+        },
+        {
+          "name": "",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "has_offer_description": true
+}

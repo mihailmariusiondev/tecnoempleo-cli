@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/ajax_controller/modal_cvtxt.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "editors": [
+      {
+        "url": "/profesionales/ajax_controller/modal_cvtxt.php?idversion_curri=%5Bredactado%5D",
+        "label": "[redactado]"
+      },
+      {
+        "url": "/profesionales/ajax_controller/modal_cvtxt.php?idversion_curri=%5Bredactado%5D&lang=%5Bredactado%5D",
+        "label": "[redactado]"
+      },
+      {
+        "url": "/profesionales/ajax_controller/modal_cvtxt.php?idversion_curri=%5Bredactado%5D&lang=%5Bredactado%5D",
+        "label": "[redactado]"
+      }
+    ],
+    "unresolved_catalogs": [],
+    "forms": [
+      {
+        "id": "[redactado]",
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "cmd_accion",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "curriculum",
+            "type": "textarea",
+            "label": "",
+            "required": false,
+            "maximum": 25000,
+            "value": "[redactado]"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

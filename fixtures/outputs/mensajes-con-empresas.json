@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/mensajesp.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "items": [],
+    "count": 0
+  },
+  "error": null
+}

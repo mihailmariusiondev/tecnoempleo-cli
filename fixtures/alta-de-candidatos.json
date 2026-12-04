@@ -1,0 +1,11 @@
+{
+  "capture": "candidate_entry_observed",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/newcand.php",
+  "last_native_attempt": {
+    "http": 403,
+    "challenge": true
+  },
+  "response": "not_observed"
+}

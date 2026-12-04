@@ -1,0 +1,68 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/_ajax/select_ajax.php",
+  "query_keys": [
+    "ajax",
+    "action",
+    "param_ajax",
+    "value",
+    "value2",
+    "CSRFToken"
+  ],
+  "verified_actions": [
+    {
+      "action": "get_pais_list",
+      "http": 200,
+      "content_type": "text/html; charset=UTF-8",
+      "record_count": 252,
+      "response_keys": [
+        "label",
+        "selected",
+        "value"
+      ]
+    },
+    {
+      "action": "get_titulacion_list",
+      "http": 200,
+      "content_type": "text/html; charset=UTF-8",
+      "record_count": 18,
+      "response_keys": [
+        "label",
+        "selected",
+        "value"
+      ]
+    },
+    {
+      "action": "get_provincia_list",
+      "date": "2026-11-24",
+      "http": 200,
+      "record_count": 53,
+      "response_keys": [
+        "label",
+        "value",
+        "selected"
+      ],
+      "public_option_sample": {
+        "label": "A Coruña",
+        "value": "231"
+      }
+    },
+    {
+      "action": "get_permisos_trabajo_list",
+      "date": "2026-11-24",
+      "http": 200,
+      "record_count": 67,
+      "response_keys": [
+        "label",
+        "value",
+        "selected"
+      ],
+      "public_option_sample": {
+        "label": "Unión Europea",
+        "value": "1"
+      }
+    }
+  ]
+}

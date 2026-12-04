@@ -1,0 +1,127 @@
+{
+  "capture": "live_chrome_document",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/cursos_formacion_ts.php",
+  "http": 200,
+  "candidate_navigation": true,
+  "heading_count": 1,
+  "link_count": 41,
+  "forms": [
+    {
+      "method": "GET",
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "fields": [
+        {
+          "name": "nombre",
+          "type": "hidden"
+        },
+        {
+          "name": "apellidos",
+          "type": "hidden"
+        },
+        {
+          "name": "telefono",
+          "type": "hidden"
+        },
+        {
+          "name": "email",
+          "type": "hidden"
+        },
+        {
+          "name": "cod_postal",
+          "type": "hidden"
+        },
+        {
+          "name": "idpais",
+          "type": "hidden"
+        },
+        {
+          "name": "idprovincia",
+          "type": "hidden"
+        },
+        {
+          "name": "idcurso",
+          "type": "hidden"
+        },
+        {
+          "name": "tec",
+          "type": "hidden"
+        },
+        {
+          "name": "cid",
+          "type": "hidden"
+        },
+        {
+          "name": "tipem",
+          "type": "hidden"
+        },
+        {
+          "name": "almacen",
+          "type": "hidden"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "fields": [
+        {
+          "name": "nombre",
+          "type": "hidden"
+        },
+        {
+          "name": "apellidos",
+          "type": "hidden"
+        },
+        {
+          "name": "telefono",
+          "type": "hidden"
+        },
+        {
+          "name": "email",
+          "type": "hidden"
+        },
+        {
+          "name": "cod_postal",
+          "type": "hidden"
+        },
+        {
+          "name": "idpais",
+          "type": "hidden"
+        },
+        {
+          "name": "idprovincia",
+          "type": "hidden"
+        },
+        {
+          "name": "idcurso",
+          "type": "hidden"
+        },
+        {
+          "name": "tec",
+          "type": "hidden"
+        },
+        {
+          "name": "cid",
+          "type": "hidden"
+        },
+        {
+          "name": "tipem",
+          "type": "hidden"
+        },
+        {
+          "name": "almacen",
+          "type": "hidden"
+        }
+      ]
+    }
+  ]
+}

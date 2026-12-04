@@ -1,0 +1,1029 @@
+#!/usr/bin/env node
+import { responseDrift } from './response-schema.mjs';
+import { runSelftest } from './selftest.mjs';
+import { createHash } from 'node:crypto';
+import { access, readFile, writeFile } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import { browserSession, cdpPort, CliError, configFile, loadedApplicationForms, origin, runtime, session, setting } from './browser.mjs';
+
+const inventory = JSON.parse(await readFile(new URL('./fixtures/manifest.json', import.meta.url), 'utf8'));
+const nativeCommands = Object.fromEntries(inventory.routes.map(entry => [entry.command, entry]));
+const professionals = '/profesionales/';
+const routes = {
+  filters: '/busqueda-empleo.php',
+  search: '/ofertas-trabajo/',
+  applications: professionals + 'segui.php',
+  application: professionals + 'seguimiento.php',
+  inbox: professionals + 'mensajesp.php',
+  profile: professionals + 'curriculum.php',
+  screening: '/responder-kq.php',
+};
+const editors = [
+  'cursos', 'cvtxt', 'datos_personales', 'estudios', 'experiencia', 'funciones',
+  'identidad', 'idiomas', 'otras_especificaciones', 'referencias', 'tecnologias',
+];
+const editorPrefix = professionals + 'ajax_controller/modal_';
+const commands = {
+  filters: ['', 'List the portal’s search filters and native option codes.'],
+  search: ['[KEYWORD] [--filter NAME=VALUE ...] [--page N] [--limit N]', 'Search offers. Use buscar-empleo for native field names.'],
+  offer: ['OFFER_URL', 'Read a public offer by its Tecnoempleo URL.'],
+  applications: ['[--page N] [--filter NAME=VALUE ...] [--limit N]', 'List submitted applications and their statuses.'],
+  application: ['REFERENCE', 'Read one application’s status and history.'],
+  inbox: ['', 'Read the employer message inbox.'],
+  profile: ['[--cv N]', 'Read the CV or one of the editor links returned by the CV.'],
+  apply: ['OFFER_URL [--form-file FILE | --form-out FILE] [--answers-file FILE] [--fields FILE] [--cv N] [--dry-run | --send]', 'Preview a native application or send it after approval.'],
+  screening: ['--url-file FILE [--fields FILE] [--submit NAME] [--form-file FILE | --live-form] [--dry-run]', 'Preview an existing screening form without answering it on the site.'],
+};
+const string = { type: 'string' };
+const list = { type: 'string', multiple: true };
+const flag = { type: 'boolean' };
+const options = {
+  search: { filter: list, page: string, limit: string },
+  applications: { page: string, filter: list, limit: string },
+  profile: { cv: string },
+  apply: { fields: string, cv: string, 'form-file': string, 'form-out': string, 'answers-file': string, 'dry-run': flag, send: flag },
+  screening: { 'url-file': string, fields: string, submit: string, 'dry-run': flag, 'live-form': flag, 'form-file': string },
+};
+const credential = /password|passw|secret|token|csrf|xsrf|auth|session|captcha|nonce|challenge|cookie|^hmac$|^signature$|^tk$/i;
+const offerPath = /^\/[\p{L}\d%._-]+\/[\p{L}\d%._-]+\/rf-[a-z\d]{20}\/?$/iu;
+const companyPath = /^\/[\p{L}\d%._-]+\/re-\d+\/?$/u;
+const multiSearchKeys = ['pr', 'en_remoto', 'es', 'forma_minima', 'ex', 'co', 'du', 'cp'];
+const toggleSearchKeys = ['ult_24h', 'urg'];
+const applicationKeys = ['carpeta', 'estado', 'fav', 'ordenar', 'du', 'pr', 'ex', 'pagina', 'nombre_oferta', 'lang'];
+const editorKeys = ['idversion_curri', 'id', 'idexperiencia', 'ididiomas', 'idtecno', 'cmd_accion', 'popup', 'tipo', 'lang'];
+const usage = message => new CliError(2, message);
+// The CV version (idversion_curri) the profile and editor commands open: --cv, else TECNOEMPLEO_CV_ID.
+const cvVersion = flags => flags.cv || setting('TECNOEMPLEO_CV_ID') || (() => { throw usage('Pass --cv N or set TECNOEMPLEO_CV_ID (the idversion_curri number in your CV page URL).'); })();
+const unavailable = message => new CliError(4, message);
+
+function print(value) {
+  console.log(JSON.stringify(value, null, 2));
+}
+
+const nativeSpecs = {
+  read: ['[--param NAME=VALUE ...]', { param: list }],
+  blocked: ['[--dry-run] [--param NAME=VALUE ...]', { 'dry-run': flag, param: list }],
+  editor: ['[--url URL | --cv N]', { url: string, cv: string }],
+  'editor-preview': ['[--url URL | --cv N] [--fields FILE] [--submit NAME] [--live-form] [--dry-run]',
+    { url: string, cv: string, fields: string, submit: string, 'dry-run': flag, 'live-form': flag }],
+  preview: ['[--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]',
+    { 'form-file': string, 'live-form': flag, fields: string, control: string, 'dry-run': flag }],
+  'offer-preview': ['OFFER_URL [--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]',
+    { 'form-file': string, 'live-form': flag, fields: string, control: string, 'dry-run': flag }],
+  technology: ['TECHNOLOGY', {}],
+  company: ['COMPANY_URL', {}],
+  'help-search': ['KEYWORD', {}],
+  catalog: ['--editor URL [--action NAME]', { editor: string, action: string }],
+  'screening-read': ['--url-file FILE', { 'url-file': string }],
+  'registration-preview': ['OFFER_URL [--live-form] [--dry-run]', { 'dry-run': flag, 'live-form': flag }],
+  'registration-view': ['OFFER_URL', {}],
+};
+
+const optionHelp = {
+  'dry-run': 'Preview only: build the request or show the route; send nothing',
+  send: 'Send the application once for real; needs the user\'s approval of the exact text',
+  'form-file': 'Preview against a native form JSON you saved before (offline), e.g. from apply --form-out',
+  'live-form': 'Read the current form through Chrome instead of the offline preview; never submit it',
+  'form-out': 'Save the final application form already loaded in Chrome to this new file (offline)',
+  fields: 'JSON file {"field": "value" | ["values"]} with the values to put in the form; unknown or read-only fields are refused',
+  control: 'Name of the submit button or field that picks the form when the page has several',
+  submit: 'Name of the submit button to use when the form has several',
+  'answers-file': 'JSON file with the answers to the offer\'s screening questions, keyed by field name',
+  'url-file': 'File holding the screening link (kept off the command line because it carries a token)',
+  param: 'Native query parameter NAME=VALUE, repeatable; only the route\'s known names',
+  filter: 'Native filter NAME=VALUE, repeatable (codes from buscar-empleo)',
+  page: 'Result page number, from 1', limit: 'Maximum items to return (default 25)',
+  cv: 'CV version number (idversion_curri); default TECNOEMPLEO_CV_ID',
+  url: 'CV editor URL returned by mis-cvs', editor: 'CV editor URL returned by mis-cvs',
+  action: 'Catalog action name to read from the editor',
+};
+
+// The task layer: the only commands `tecnoempleo --help` shows, grouped by job-hunt task, with a task description.
+// Every other command is the advanced endpoint layer (`tecnoempleo api --help`), still callable as before.
+// None of these reaches the registration routes: apply only works from a saved or already loaded form and posts only with --send.
+const tasks = {
+  'Buscar ofertas': {
+    'buscar-ofertas': 'Search offers: items with reference, title, url, company, date, location, remote, salary, applied. Filters from buscar-empleo, e.g. --filter en_remoto=1 (100% remote; 2 on-site, 3 hybrid), --filter pr=CODE (province), --filter ult_24h=1 (today). Tecnoempleo has no salary filter: search, then keep the items whose salary meets the minimum.',
+    'buscar-empleo': 'List the search filters and their native codes (provinces, remote modes, experience, contract...).',
+    'ofertas-por-tecnologia': 'Offers for one technology slug, e.g. angular.',
+    'ver-oferta': 'Read one offer by its URL: text, external (redirects to the employer ATS), announced_questions.',
+    'ver-empresa': 'Read a company page by its URL (…/re-ID).',
+    'ultimas-ofertas': 'Latest offers published on the portal.',
+    'ofertas-recomendadas': 'Offers Tecnoempleo recommends to me (selección de ofertas).',
+    'mis-ofertas-favoritas': 'Offers saved as favourites.',
+  },
+  'Candidaturas': {
+    'mis-candidaturas': 'List my applications and their status (page with --page; next_url null at the end). For archived applications use historial-de-candidaturas.',
+    'informacion-del-proceso': 'One application\'s status and history by its 20-character reference.',
+    'historial-de-candidaturas': 'Show my older applications history (archived applications).',
+    'apply': 'Prepare an application: --form-out saves the final form already loaded in Chrome, --form-file previews a saved form with --answers-file. Use --dry-run to preview. --send requires approval of the exact text.',
+    'ver-cuestionario': 'Read (only) the questions of a screening questionnaire an employer sent; its link sits in a file (--url-file).',
+    'responder-cuestionario': 'Preview answering that questionnaire with --fields FILE (--dry-run only; never sent).',
+  },
+  'Mensajes y avisos': {
+    'mensajes-con-empresas': 'Read the employer message inbox: items (id, label, url) and count; both null when messages exist but their rows could not be read (then read text).',
+    'mis-notificaciones': 'Read the portal notifications.',
+    'quien-ve-mi-cv': 'Which companies viewed my CV.',
+    'mis-alertas': 'Read my job alerts.',
+    'guardar-alertas': 'Preview changing the job alerts (--dry-run only; never sent).',
+  },
+  'CV y cuenta': {
+    'mis-cvs': 'Read the CV (--cv N or TECNOEMPLEO_CV_ID) and its editors: one entry per section with its open/add urls and one url per existing item (id).',
+    'ver-cv-en-texto': 'Read the free-text CV editor.',
+    'guardar-cv-en-texto': 'Preview changing the free-text CV (--fields FILE, --dry-run only; never sent).',
+    'ver-experiencia': 'Read the work-experience editor of the CV.',
+    'ver-tecnologias': 'Read the technologies editor of the CV.',
+    'cartas-de-presentacion': 'Read the saved cover letters.',
+    'mi-cuenta': 'Open the account home page and renew an expired Chrome session unless --no-relogin. For account settings use configuracion.',
+    'configuracion': 'Open my account settings (privacy, e-mail, password and notices).',
+  },
+};
+const taskHelp = Object.assign({}, ...Object.values(tasks));
+const setup = {
+  doctor: ['[--live]', 'Check local CLI configuration without network. Use doctor --live to verify the Chrome session with one account read and no login attempt.'],
+  selftest: ['[--live]', 'Check recorded responses offline or run every safe read task live with discovered inputs.'],
+  drift: ['[--live]', 'Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.'],
+};
+
+function usageOf(command) {
+  const entry = nativeCommands[command];
+  return (nativeSpecs[entry.handler] || [commands[entry.handler][0]])[0];
+}
+
+function help(command) {
+  if (command) {
+    const entry = nativeCommands[command];
+    const [args, spec] = nativeSpecs[entry.handler] || [commands[entry.handler][0], options[entry.handler]];
+    const names = Object.keys(spec || {});
+    const width = Math.max(0, ...names.map(name => name.length)) + 4;
+    console.log('Usage: tecnoempleo ' + command + (args ? ' ' + args : '') + '\n\n' + (taskHelp[command] ? taskHelp[command] + '\n' : '') + entry.route +
+      (names.length ? '\n\nOptions:\n' + names.map(name => '  ' + ('--' + name).padEnd(width) + (optionHelp[name] || '')).join('\n') : '') +
+      '\n\nJSON output by default. --help shows this message.');
+    return;
+  }
+  const line = (name, args, text) => '  ' + name + (args ? ' ' + args : '') + '\n      ' + text;
+  console.log('Usage: tecnoempleo [--json] [--no-relogin] [--soft-drift] COMMAND [ARGS]\n\nTecnoempleo candidate account through your signed-in Chrome. Task commands:\n\n' +
+    Object.entries(tasks).map(([group, names]) => group + ':\n' + Object.entries(names).map(([name, text]) => line(name, usageOf(name), text)).join('\n')).join('\n\n') +
+    '\n\nSetup:\n' + Object.entries(setup).map(([name, [args, text]]) => line(name, args, text)).join('\n') +
+    '\n\nWrites preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.' +
+    '\nA read whose session expired logs in once through Chrome autofill; --no-relogin (any position) makes it fail with exit 3 instead.' +
+    '\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.' +
+    '\n\nAdvanced: `tecnoempleo api --help` lists the ' + endpointCommands().length + ' endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.');
+}
+
+function endpointCommands() {
+  return inventory.routes.map(entry => entry.command).filter(name => !taskHelp[name]);
+}
+
+function apiHelp() {
+  const names = endpointCommands();
+  const width = Math.max(...names.map(name => name.length)) + 2;
+  console.log('Usage: tecnoempleo api COMMAND [ARGS] (same as tecnoempleo COMMAND)\n\nEndpoint commands, one per recorded Tecnoempleo route; each has --help:\n' +
+    names.map(name => '  ' + name.padEnd(width) + nativeCommands[name].route).join('\n'));
+}
+
+function url(value) {
+  if (!value) throw usage('A route or URL is required.');
+  let parsed;
+  try { parsed = new URL(value, origin); } catch { throw usage('Invalid Tecnoempleo URL.'); }
+  if (parsed.origin !== origin || parsed.username || parsed.password || parsed.hash) throw usage('Use a Tecnoempleo URL without a fragment.');
+  return parsed;
+}
+
+function digits(value, label) {
+  if (!/^\d+$/.test(value) || Number(value) < 1 || !Number.isSafeInteger(Number(value))) throw usage(label + ' must be a positive integer.');
+  return value;
+}
+
+function checkedParams(parsed, keys) {
+  if ([...parsed.searchParams.keys()].some(key => !keys.includes(key))) throw usage('This read route does not accept those query parameters.');
+  return parsed.pathname + parsed.search;
+}
+
+function offerRoute(value) {
+  const parsed = url(value);
+  if (!offerPath.test(parsed.pathname)) throw usage('Expected an offer permalink ending in /rf-REFERENCE.');
+  return parsed.pathname;
+}
+
+function editorRoute(value) {
+  const parsed = url(value);
+  if (!editors.some(name => parsed.pathname === editorPrefix + name + '.php')) throw usage('Expected a CV editor URL from profile.');
+  if (parsed.searchParams.has('cmd_accion') && parsed.searchParams.getAll('cmd_accion').some(x => x !== 'cargar')) {
+    throw usage('Only the CV editor’s load action can be fetched.');
+  }
+  return checkedParams(parsed, editorKeys);
+}
+
+function fieldsFromArgs(entries = []) {
+  const pairs = Object.create(null);
+  for (const entry of entries) {
+    const separator = entry.indexOf('=');
+    if (separator < 1) throw usage('Pass filters as NAME=VALUE.');
+    const key = entry.slice(0, separator);
+    (pairs[key] ??= []).push(entry.slice(separator + 1));
+  }
+  return pairs;
+}
+
+async function fieldsFromFile(path) {
+  if (!path) return {};
+  try {
+    const value = JSON.parse(await readFile(path, 'utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        Object.values(value).some(x => !(typeof x === 'string' || Array.isArray(x) && x.every(y => typeof y === 'string')))) throw new Error();
+    return value;
+  } catch {
+    throw usage('Fields file must be a JSON object of field names and string values or string arrays.');
+  }
+}
+
+function formFields(form) {
+  return form.fields.filter(field => !credential.test(field.name)).map(({ name, type, label, required, maximum, options, value, checked }) => ({
+    name, type, label, required, maximum, options,
+    choice: ['radio', 'checkbox'].includes(type) ? { value, checked } : undefined,
+  }));
+}
+
+function nativeRequest(form, values, submitName, { validateRequired = false, redactHidden = false, maskCredentials = true } = {}) {
+  const submitters = form.fields.filter(f => f.type === 'submit');
+  const submitter = submitName ? submitters.find(f => f.name === submitName) : submitters.length === 1 ? submitters[0] : null;
+  if (submitName && !submitter) throw usage('Unknown submit control.');
+  if (!submitter && submitters.length > 1) throw usage('Choose one native submit control with --submit.');
+  const path = submitter?.submitAction ?? form.action;
+  const method = submitter?.submitMethod ?? form.method;
+  const encoding = submitter?.submitEncoding ?? form.encoding;
+  if (!path || submitter?.submitAction === null) throw unavailable('The native form has an external destination.');
+  const controls = form.fields.filter(x => !['button', 'reset', 'image', 'submit'].includes(x.type));
+  const editable = controls.filter(x => !['hidden', 'file', 'password'].includes(x.type) && !credential.test(x.name));
+  const overrides = new Map();
+  for (const [name, given] of Object.entries(values)) {
+    const fields = editable.filter(x => x.name === name);
+    if (!fields.length) throw usage('Field is absent from the chosen form or cannot be edited.');
+    const candidates = fields.flatMap(f => f.options?.map(x => x.value) || (['radio', 'checkbox'].includes(f.type) ? [f.value] : []));
+    const replacements = Array.isArray(given) ? given : [given];
+    if (replacements.length > 1 && (fields[0].type === 'radio' || fields.length === 1 && fields[0].type !== 'select-multiple')) throw usage('A single-value field received multiple values.');
+    if (candidates.length && replacements.some(x => !candidates.includes(x))) throw usage('A value is not offered by the native field.');
+    const maximum = fields.find(f => f.maximum)?.maximum;
+    if (maximum && replacements.some(x => x.length > maximum)) throw usage('A field exceeds its native maximum length.');
+    overrides.set(name, replacements);
+  }
+  const result = [];
+  const written = new Set();
+  for (const field of controls) {
+    if (overrides.has(field.name) && editable.includes(field)) {
+      if (!written.has(field.name)) result.push(...overrides.get(field.name).map(value => [field.name, value]));
+      written.add(field.name);
+      continue;
+    }
+    if (field.type === 'file') {
+      if (field.required) throw unavailable('This form requires a local attachment.');
+      continue;
+    }
+    if (['checkbox', 'radio'].includes(field.type) && !field.checked) continue;
+    const selected = field.options ? field.options.filter(x => x.selected).map(x => x.value) : [field.value];
+    const redact = maskCredentials && (credential.test(field.name) || field.type === 'password') || redactHidden && field.type === 'hidden' && !['idversion_curri', 'idversion_curri_enviar', 'refer', 'referencia'].includes(field.name);
+    result.push(...selected.map(value => [field.name, redact ? '<redacted>' : value]));
+  }
+  if (validateRequired && controls.some(field => field.required && !result.some(([name, value]) => name === field.name && value))) {
+    throw usage('Fill the native required fields before preparing a request.');
+  }
+  if (submitter?.name) result.push([submitter.name, submitter.value]);
+  const source = url(path);
+  if (redactHidden) {
+    for (const key of [...source.searchParams.keys()]) {
+      if (credential.test(key) || !['refer', 'referencia', 'idversion_curri', 'insercion', 'lang'].includes(key)) {
+        source.searchParams.set(key, '<redacted>');
+      }
+    }
+  }
+  const visiblePath = source.pathname + source.search;
+  const body = encoding === 'application/x-www-form-urlencoded' ? new URLSearchParams(result).toString() : null;
+  return { method, path: visiblePath, encoding, fields: result, body };
+}
+
+function safePage(page, path) {
+  return { path: path.split('?')[0], http: page.status, title: page.title, headings: page.headings, text: page.text };
+}
+
+// What the offer page tells before «Inscribirme a Oferta» (TE-2, TE-10, TE-12).
+function offerTraits(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex(line => /^Preguntas Valorativas\b/i.test(line));
+  const questions = [];
+  for (let index = start + 1; start >= 0 && /^\d+ - /.test(lines[index] || ''); index++) questions.push(lines[index].replace(/^\d+ - /, ''));
+  return {
+    // That button registers an external offer at once and leaves for the employer ATS; the CLI cannot finish it.
+    external: lines.some(line => /^En esta oferta serás redirigid[oa] a la p[aá]gina web de la empresa/i.test(line)),
+    announced_questions: questions,
+  };
+}
+
+function offerLinks(page) {
+  const offers = new Map();
+  for (const link of page.links) {
+    const parsed = new URL(link.path, origin);
+    if (!offerPath.test(parsed.pathname) || !link.label) continue;
+    const reference = parsed.pathname.match(/rf-([a-z\d]+)/i)[1];
+    if (!offers.has(reference)) offers.set(reference, { reference, title: link.label, url: origin + parsed.pathname });
+  }
+  return [...offers.values()];
+}
+
+function nextPage(page, route, queryKey, current) {
+  const next = page.links.find(link => {
+    const u = new URL(link.path, origin);
+    return route(u) && (link.rel?.split(/\s+/).includes('next') || Number(u.searchParams.get(queryKey)) === current + 1);
+  });
+  return next?.path ?? null;
+}
+
+function applicationResults(page, pageNumber, limit) {
+  const links = new Map();
+  for (const link of page.links) {
+    const target = new URL(link.path, origin);
+    if (target.pathname === professionals + 'leeroff5.php' && target.searchParams.has('refer')) {
+      links.set(target.searchParams.get('refer'), link.label);
+    }
+  }
+  const statuses = /^(?:Pendiente de leer|En proceso|Descartad[oa]|Finalizad[oa]|Preseleccionad[oa]|Seleccionad[oa]|CV leído|Proceso finalizado)\b/i;
+  // Past the last page the site renders the last page again with its own number active (TE-7).
+  if (page.activePage && page.activePage !== pageNumber) {
+    return { items: [], items_on_page: 0, past_last_page: true, last_page: page.activePage, next_url: null, text: null };
+  }
+  const entries = [...links].filter(([, title]) => title).map(([reference, title]) => {
+    const lines = page.text.split('\n');
+    const start = lines.indexOf(title);
+    // The last card ends at the «Resultado: 7-12 de 36 Candidaturas» footer, not 14 lines later (certificate text follows).
+    const end = lines.findIndex((line, index) => index > start && ([...links.values()].includes(line) || /^Resultado: /.test(line)));
+    const detail = start < 0 ? [] : lines.slice(start + 1, end < 0 ? start + 14 : end);
+    // «(Oferta externa)»: the click only registered on Tecnoempleo; the employer ATS form is separate (TE-16).
+    const external = detail.some(line => /\(Oferta externa\)/i.test(line));
+    return { reference, title, company: detail[0]?.replace(/\s*\(Oferta externa\)$/i, '') ?? null, external,
+      status: detail.find(line => statuses.test(line)) || null, detail };
+  });
+  return { items: entries.slice(0, limit), items_on_page: entries.length, past_last_page: false,
+    next_url: nextPage(page, u => u.pathname === routes.applications, 'pagina', pageNumber), text: page.text };
+}
+
+// One entry per CV section: its open/add links once, then one link per existing item (the page repeats «Modificar» labels).
+function editorLinks(page) {
+  const sections = new Map();
+  for (const link of page.links) {
+    if (!link.path.startsWith(editorPrefix)) continue;
+    let route;
+    try { route = editorRoute(link.path); } catch { continue; }
+    const target = new URL(route, origin);
+    const editor = target.pathname.slice(editorPrefix.length, -'.php'.length);
+    const id = ['id', 'idexperiencia', 'idtecno', 'ididiomas'].map(key => target.searchParams.get(key)).find(Boolean);
+    if (!sections.has(editor)) sections.set(editor, { editor, urls: [], items: [] });
+    const section = sections.get(editor);
+    if (id) { if (!section.items.some(item => item.id === id)) section.items.push({ id, url: route }); }
+    else if (!section.urls.includes(route)) section.urls.push(route);
+  }
+  return [...sections.values()];
+}
+
+// The empty inbox says so in its text. shortcut: no non-empty inbox was ever captured, so a message row is any link to a
+// message page carrying an id; when the page is not empty and no such link is found, items and count are null (read text).
+function inboxItems(page) {
+  if (/no tienes ningún mensaje/i.test(page.text || '')) return { items: [], count: 0 };
+  const items = [];
+  for (const link of page.links || []) {
+    const target = new URL(link.path, origin);
+    const id = target.searchParams.get('id') || target.searchParams.get('idmensaje');
+    if (/mensaj/i.test(target.pathname) && id && !items.some(item => item.id === id)) {
+      items.push({ id, label: link.label, url: origin + target.pathname + target.search });
+    }
+  }
+  return items.length ? { items, count: items.length } : { items: null, count: null };
+}
+
+function searchQuery(keyword, filters, page) {
+  if (keyword && filters.te) throw usage('Provide the keyword once.');
+  const query = new URLSearchParams();
+  if (keyword) query.set('te', keyword);
+  for (const [name, values] of Object.entries(filters)) {
+    if (multiSearchKeys.includes(name) && values.every(value => /^\d+$/.test(value))) {
+      query.set(name, ',' + [...new Set(values)].join(',') + ',');
+    } else if ((name === 'te' || toggleSearchKeys.includes(name) && values[0] === '1') && values.length === 1) {
+      query.set(name, values[0]);
+    } else {
+      throw usage('Invalid filter name or value. See tecnoempleo buscar-empleo.');
+    }
+  }
+  if (page) query.set('pagina', page);
+  return query.size ? '?' + query : '';
+}
+
+function searchFilters(page) {
+  const provinces = page.forms.find(form => form.id === 'pre')?.fields.find(field => field.name === 'pr')?.options || [];
+  const toggles = page.links.flatMap(link => {
+    const target = new URL(link.path, origin);
+    return target.pathname === routes.search ? toggleSearchKeys.filter(key => target.searchParams.get(key) === '1')
+      .map(name => ({ name, value: '1', label: link.label })) : [];
+  });
+  return { keyword: 'te', page: 'pagina', provinces,
+    facets: Object.groupBy(page.facets || [], item => item.name),
+    toggles: [...new Map(toggles.map(item => [item.name, item])).values()] };
+}
+
+function chooseForm(forms) {
+  if (forms.length !== 1) throw unavailable('A single native form could not be identified. Inspect the offer or form fields first.');
+  return forms[0];
+}
+
+async function hydrateEditors(page, read, overrides = {}) {
+  const unresolved = new Set();
+  const supported = new Set(['get_pais_list', 'get_provincia_list', 'get_permisos_trabajo_list', 'get_titulacion_list']);
+  for (const form of page.forms) {
+    const targets = new Map();
+    const catalogs = form.fields.filter(field => field.catalog)
+      .sort((a, b) => Number(Boolean(b.catalog.self)) - Number(Boolean(a.catalog.self)));
+    // The portal's AJAX select script keeps one parameter object across the form.
+    const params = new URLSearchParams({ ajax: 'true' });
+    for (const field of catalogs) {
+      for (const [name, value] of field.catalog.params) params.set(name, value);
+      if (!supported.has(params.get('action'))) continue;
+      const dependent = targets.get('#' + field.controlId);
+      if (dependent !== undefined) {
+        if (!dependent || dependent === '0') {
+          form.fields = form.fields.filter(item => item !== field);
+          continue;
+        }
+        params.set('value', dependent);
+      }
+      let options;
+      try {
+        options = (await read('/_ajax/select_ajax.php?' + params)).catalogOptions;
+        if (!Array.isArray(options)) throw unavailable('The CV editor returned an invalid option list.');
+      } catch (error) {
+        if (error.responseField || ![1, 4].includes(error.code)) throw error;
+        unresolved.add(field.name);
+        continue;
+      }
+      if (!options.length) {
+        form.fields = form.fields.filter(item => item !== field);
+        continue;
+      }
+      if (field.type !== 'select-multiple' && !options.some(option => option.selected)) options[0].selected = true;
+      field.options = options;
+      field.value = options.find(option => option.selected)?.value ?? '';
+      if (field.catalog.target) {
+        const selection = Object.hasOwn(overrides, field.name) ? [overrides[field.name]].flat()[0] : field.value;
+        if (selection !== undefined) targets.set(field.catalog.target, selection);
+      }
+    }
+  }
+  page.unresolvedCatalogs = [...unresolved];
+}
+
+async function savedApplicationForm(file, reference) {
+  let form;
+  try {
+    form = JSON.parse(await readFile(file, 'utf8'));
+  } catch {
+    throw usage('Cannot read the saved application form JSON.');
+  }
+  if (!form || !Array.isArray(form.fields) || form.fields.some(field =>
+      !field || typeof field.name !== 'string' || typeof field.type !== 'string' ||
+      field.options && (!Array.isArray(field.options) || field.options.some(option => !option || typeof option.value !== 'string')))) {
+    throw usage('The saved form must have native fields and option values.');
+  }
+  if (!applicationFormMatches(form, reference)) throw usage('The saved form must be the native application POST for this offer.');
+  return form;
+}
+
+function applicationFormMatches(form, reference) {
+  if (form.method !== 'POST' || !form.action) return false;
+  const action = url(form.action);
+  const references = [...action.searchParams.getAll('refer'), ...form.fields
+    .filter(field => field.type === 'hidden' && ['refer', 'referencia'].includes(field.name)).map(field => field.value)];
+  return action.pathname === '/enviar.php' && references.length > 0 &&
+    references.every(observed => observed === reference) &&
+    form.fields.some(field => field.type === 'submit' && field.name === 'enviar');
+}
+
+async function applicationPlan(offer, flags) {
+  const path = offerRoute(offer);
+  const reference = path.match(/rf-([a-z\d]+)/i)[1];
+  const form = await savedApplicationForm(flags['form-file'], reference);
+  const fields = await fieldsFromFile(flags.fields);
+  // «Preguntas valorativas (Obligatorio)» sit on this form (TE-12). Their names are unconfirmed, so any visible
+  // control outside the 25/11 letter/CV controls counts as a question and must be answered.
+  const known = ['idversion_curri_enviar', 'idversion_curri', 'select_cartas', 'comentarios', 'check_plant', 'plantilla_titulo'];
+  const questionFields = form.fields.filter(field => field.name && !['hidden', 'submit', 'button', 'reset'].includes(field.type) &&
+    (/^respuestas/i.test(field.name) || !known.includes(field.name)));
+  const questions = [...new Set(questionFields.map(field => field.name))];
+  const explicit = await fieldsFromFile(flags['answers-file']);
+  if (Object.keys(explicit).some(name => !questions.includes(name))) throw usage('An answer refers to an unknown question.');
+  const missing = questions.filter(name => {
+    const value = explicit[name] ?? (!flags.send && !flags['answers-file'] ? fields[name] : undefined);
+    return value === undefined || [value].flat().length === 0 || [value].flat().some(answer => !answer.trim());
+  });
+  if (missing.length) return { offer: origin + path, reference, status: 'skipped', reason: 'missing_answers', questions: missing,
+    question_fields: questionFields.filter(field => missing.includes(field.name))
+      .map(({ name, type, value, label, required, options }) => ({ name, type, label, required, options, ...(type === 'radio' && { value }) })) };
+  Object.assign(fields, explicit);
+  if (flags.cv) {
+    const cv = digits(flags.cv, 'CV version');
+    const field = form.fields.find(item => ['idversion_curri', 'idversion_curri_enviar'].includes(item.name));
+    if (!field || field.type === 'hidden' && field.value !== cv) throw unavailable('The saved form does not expose that CV version.');
+    if (field.type !== 'hidden') fields[field.name] = cv;
+  }
+  const request = nativeRequest(form, fields, 'enviar', {
+    validateRequired: true, redactHidden: !flags.send, maskCredentials: !flags.send,
+  });
+  // The current final form (25/11) is multipart; the preview lists its parts in order, the browser adds the boundary.
+  if (request.method !== 'POST' || request.path.split('?')[0] !== '/enviar.php' ||
+      !['application/x-www-form-urlencoded', 'multipart/form-data'].includes(request.encoding)) {
+    throw unavailable('Unexpected application destination, method or encoding.');
+  }
+  const destination = url(request.path);
+  const requestReferences = [...destination.searchParams.getAll('refer'), ...request.fields
+    .filter(([name]) => ['refer', 'referencia'].includes(name)).map(([, value]) => value)];
+  if (!requestReferences.length || requestReferences.some(value => value !== reference)) {
+    throw usage('The final POST does not match the offer reference.');
+  }
+  return { offer: origin + path, reference, status: 'ready', request, form_fields: formFields(form) };
+}
+
+async function sendPlan(read, send, plan) {
+  const contains = page => page.links.some(link => {
+    const target = new URL(link.path, origin);
+    return target.pathname === professionals + 'leeroff5.php' && target.searchParams.get('refer') === plan.reference ||
+      target.pathname === routes.application && target.searchParams.get('referencia') === plan.reference;
+  });
+  const { offer, reference } = plan;
+  const listing = () => read(routes.applications, { account: true });
+  if (contains(await listing())) return { offer, reference, status: 'skipped', reason: 'already_applied' };
+  const page = await read(offerRoute(offer), { account: true });
+  const open = page.forms.some(form => form.method === 'GET' && form.action === '/validacion_enviar.php' &&
+    form.fields.some(field => field.name === 'refer' && field.value === reference));
+  if (!open) return { offer, reference, status: 'skipped', reason: 'offer_unavailable' };
+  const unconfirmed = http => Object.assign(new CliError(4, 'Application outcome unconfirmed. Check the candidate list before retrying.', http), { writeUnknown: true });
+  try {
+    await send(plan.request.path, plan.request.body ?? plan.request.fields);
+  } catch (error) {
+    // 403/429/challenge, a 4xx or a refused route answered without taking the POST; the rest may have landed.
+    if (!error.writeUnknown) throw error;
+    throw unconfirmed(error.http);
+  }
+  try {
+    if (contains(await listing())) return { offer, reference, status: 'sent', verified: true };
+  } catch (error) {
+    throw unconfirmed(error.http);
+  }
+  throw unconfirmed(null);
+}
+
+async function perform(command, args, flags) {
+  if (command === 'apply' && flags['dry-run'] && flags.send) {
+    throw usage('Choose --dry-run or --send.');
+  }
+  const fields = await fieldsFromFile(flags.fields);
+  const filters = fieldsFromArgs(flags.filter);
+  const limit = Number(digits(flags.limit ?? '25', 'Limit'));
+  const number = Number(digits(flags.page ?? '1', 'Page'));
+  let path;
+  if (['offer', 'apply', 'registration-preview'].includes(command)) path = offerRoute(args[0]);
+  if (command === 'application') {
+    if (!/^[a-z0-9]{20}$/i.test(args[0])) throw usage('Use a reference from applications.');
+    path = routes.application + '?referencia=' + args[0];
+  }
+  if (flags.editor) path = editorRoute(flags.editor);
+  if (['screening', 'screening-read'].includes(command)) {
+    if (!flags['url-file']) throw usage('Supply a file containing the screening URL.');
+    let value;
+    try { value = (await readFile(flags['url-file'], 'utf8')).trim(); } catch { throw usage('Cannot read the screening URL file.'); }
+    const parsed = url(value);
+    if (parsed.pathname !== routes.screening || !parsed.search) throw usage('Expected a Tecnoempleo screening link.');
+    if (!parsed.searchParams.get('TK')) throw usage('The screening link lacks its native token.');
+    path = checkedParams(parsed, ['TK', 'refer', 'utm_source', 'utm_medium', 'utm_content']);
+  }
+  if (flags.cv) digits(flags.cv, 'CV version');
+  if (command === 'apply' && flags['form-out']) {
+    if (flags.send || flags['form-file']) throw usage('Use --form-out only in preview and without --form-file.');
+    const reference = path.match(/rf-([a-z\d]+)/i)[1];
+    const matches = (await loadedApplicationForms()).filter(form => applicationFormMatches(form, reference));
+    if (matches.length !== 1) throw unavailable('No single matching final form is already loaded in Chrome. No portal request was sent.');
+    try {
+      await writeFile(flags['form-out'], JSON.stringify(matches[0], null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+    } catch {
+      throw usage('Cannot save the native form to that path. Use a new private file.');
+    }
+    flags['form-file'] = flags['form-out'];
+  }
+  if (command === 'apply' && flags['form-file']) {
+    const plan = await applicationPlan(args[0], flags);
+    if (plan.status === 'skipped') return { ...plan, transmitted: false };
+    if (flags.send) return browserSession((read, send) => sendPlan(read, send, plan));
+    return { dry_run: true, transmitted: false, source: 'saved_native_form', request: plan.request, form_fields: plan.form_fields };
+  }
+  if (command === 'apply') {
+    throw usage('This application action requires --form-file. No registration GET is performed.');
+  }
+
+  if (!flags['live-form'] && command === 'registration-preview') {
+    return { dry_run: true, transmitted: false, source: 'route_template', offer: origin + path,
+      registration_blocked: true, first_step: { method: 'GET', path: '/validacion_enviar.php',
+        query: [['refer', path.match(/rf-([a-z\d]+)/i)[1]], ['TK', '<redacted>']] }, final_request: null };
+  }
+  if (command === 'screening' && flags['form-file']) {
+    if (flags['live-form']) throw usage('Choose --form-file or --live-form.');
+    let form;
+    try { form = JSON.parse(await readFile(flags['form-file'], 'utf8')); }
+    catch { throw usage('Cannot read the saved native form.'); }
+    if (!form || !Array.isArray(form.fields) || form.method !== 'POST' || url(form.action).pathname !== routes.screening) {
+      throw usage('Expected a saved native questionnaire POST form.');
+    }
+    const request = nativeRequest(form, fields, flags.submit, { validateRequired: true, redactHidden: true });
+    if (request.method !== 'POST' || url(request.path).pathname !== routes.screening) throw unavailable('Unexpected native form destination.');
+    return { dry_run: true, transmitted: false, source: 'saved_form', request, form_fields: formFields(form) };
+  }
+  if (!flags['live-form'] && command === 'screening') {
+    return templatePreview('POST', routes.screening, 'Supply --form-file with a saved form or use --live-form to inspect the questions.');
+  }
+
+  return browserSession(async read => {
+    switch (command) {
+      case 'offer': {
+        const page = await read(path);
+        const company = page.links.find(link => companyPath.test(link.path));
+        return { ...safePage(page, path), ...(company && { company_url: origin + company.path }), reference: path.match(/rf-([a-z\d]+)/i)[1], ...offerTraits(page.text),
+          forms: page.forms.filter(form => form.method === 'POST').map(form => ({ id: form.id, fields: formFields(form) })) };
+      }
+      case 'registration-preview': {
+        const page = await read(path, { account: true });
+        const opening = page.forms.find(form => form.method === 'GET' && form.action === '/validacion_enviar.php' &&
+          form.fields.some(field => field.name === 'refer') && form.fields.some(field => field.name === 'TK'));
+        if (!opening) throw unavailable('The offer page does not expose a registration control.');
+        const step = nativeRequest(opening, {}, undefined, { redactHidden: true });
+        return { dry_run: true, transmitted: false, source: 'live_offer', offer: origin + path, ...offerTraits(page.text),
+          registration_blocked: true, first_step: { method: step.method, path: step.path, query: step.fields },
+          final_request: null };
+      }
+      case 'applications': {
+        if (Object.keys(filters).some(key => !applicationKeys.includes(key) || key === 'pagina')) throw usage('Use native application list filters and --page.');
+        const query = new URLSearchParams();
+        if (flags.page) query.set('pagina', flags.page);
+        for (const [key, values] of Object.entries(filters)) {
+          if (values.length !== 1) throw usage('Application filters take one value per name.');
+          query.set(key, values[0]);
+        }
+        return applicationResults(await read(routes.applications + (query.size ? '?' + query : ''), { account: true }), number, limit);
+      }
+      case 'application':
+      case 'screening-read':
+      case 'inbox': {
+        const target = path || routes.inbox;
+        const page = await read(target, { account: command !== 'screening-read' });
+        return command === 'inbox' ? { ...safePage(page, target), ...inboxItems(page) } : safePage(page, target);
+      }
+      case 'profile': {
+        const target = path || routes.profile + '?idversion_curri=' + cvVersion(flags);
+        const page = await read(target, { account: !flags.editor, signature: p => p.forms.some(f => f.fields.some(x => x.name === 'idversion_curri')) });
+        if (flags.editor && (!page.forms.length || page.login)) throw unavailable('The CV editor form is unavailable.');
+        if (flags.editor) await hydrateEditors(page, read);
+        return { ...safePage(page, target), editors: editorLinks(page), unresolved_catalogs: page.unresolvedCatalogs || [], forms: page.forms.map(form => ({
+          id: form.id,
+          fields: formFields(form).map(field => ({ ...field, ...(field.type === 'hidden' ? {} : {
+            value: form.fields.find(f => f.name === field.name && f.type === field.type)?.value,
+          }) })),
+        })) };
+      }
+      case 'filters': {
+        return searchFilters(await read(routes.filters));
+      }
+      case 'search': {
+        path = routes.search + searchQuery(args[0], filters, flags.page);
+        const page = await read(path, { allowRedirect: true });
+        if (page.redirected) {
+          return { items: [], items_on_page: 0, total: 0, next_url: null, redirected: true,
+            note: 'No results: the site redirects an empty search to a different suggested keyword.' };
+        }
+        if (!page.cards.length && offerLinks(page).length) throw driftError('buscar-ofertas', 'page.cards');
+        // Cards carry company, date, place and mode; province searches also list 100% remote offers (TE-6).
+        const items = page.cards.map(({ path: offer, ...card }) => ({ ...card, url: offer && origin + offer,
+          remote: /remoto/i.test(card.location || '') }));
+        const total = Number(page.headings.map(text => text.match(/^(\d+)\s+Ofertas/i)).find(Boolean)?.[1] ?? NaN);
+        return { items: items.slice(0, limit), items_on_page: items.length, total: Number.isNaN(total) ? null : total,
+          next_url: nextPage(page, u => u.pathname === routes.search, 'pagina', number), ...safePage(page, path) };
+      }
+      default: {
+        const page = await read(path, { account: command !== 'screening' && command !== 'profile-update' });
+        if (command === 'profile-update') await hydrateEditors(page, read, fields);
+        const submit = flags.submit;
+        const forms = page.forms.filter(form => form.method === 'POST' && form.action &&
+          (!submit || form.fields.some(field => field.type === 'submit' && field.name === submit)));
+        const form = chooseForm(forms);
+        const request = nativeRequest(form, fields, submit, { validateRequired: true, redactHidden: true });
+        const expected = path.split('?')[0];
+        if (request.method !== 'POST' || request.path.split('?')[0] !== expected) throw unavailable('Unexpected form destination or method.');
+        return { dry_run: true, transmitted: false, request, form_fields: formFields(form) };
+      }
+    }
+  }, { preview: Boolean(flags['live-form']), publicRead: ['offer', 'filters', 'search'].includes(command) });
+}
+
+function nativePath(route, allowed, params) {
+  const target = url(route);
+  for (const [name, values] of Object.entries(fieldsFromArgs(params))) {
+    if (!allowed?.includes(name) || target.searchParams.has(name)) throw usage('This action does not accept that parameter.');
+    for (const value of values) target.searchParams.append(name, value);
+  }
+  return target.pathname + target.search;
+}
+
+function templatePreview(method, path, nextStep) {
+  return { dry_run: true, transmitted: false, source: 'route_template', request: null, method, path, next_step: nextStep };
+}
+
+async function nativeEndpoint(entry, args, flags) {
+  const [method, route] = entry.route.split(' ');
+  switch (entry.handler) {
+    case 'blocked':
+      return { method, path: nativePath(route, entry.query_keys, flags.param), dry_run: true, transmitted: false };
+    case 'registration-preview':
+      return perform(entry.handler, args, flags);
+    case 'registration-view': {
+      const reference = offerRoute(args[0]).match(/rf-([a-z\d]+)/i)[1];
+      const forms = (await loadedApplicationForms()).filter(form => applicationFormMatches(form, reference));
+      return { path: route, source: 'loaded_chrome_dom', fields: formFields(chooseForm(forms)) };
+    }
+    case 'editor':
+    case 'editor-preview': {
+      if (flags.url && flags.cv) throw usage('Choose --url or --cv.');
+      const editorPath = flags.url ? editorRoute(flags.url) : route + '?idversion_curri=' + digits(cvVersion(flags), 'CV version');
+      if (editorPath.split('?')[0] !== route) throw usage('The editor URL belongs to a different action.');
+      if (entry.handler === 'editor-preview' && !flags['live-form']) {
+        await fieldsFromFile(flags.fields);
+        return templatePreview(method, route, 'Use --live-form to inspect the current CV editor and validate changes.');
+      }
+      const handler = entry.handler === 'editor' ? 'profile' : 'profile-update';
+      return perform(handler, [], { ...flags, editor: editorPath });
+    }
+    case 'catalog': {
+      const path = editorRoute(flags.editor);
+      return browserSession(async read => {
+        const page = await read(path);
+        const fields = page.forms.flatMap(form => form.fields.filter(field => field.catalog).map(field => ({
+          name: field.name, action: new URLSearchParams(field.catalog.params).get('action'),
+        })));
+        if (flags.action && !fields.some(field => field.action === flags.action)) throw unavailable('This editor does not expose the requested catalog.');
+        await hydrateEditors(page, read);
+        return { path: route, unresolved_catalogs: page.unresolvedCatalogs,
+          catalogs: fields.filter(field => !flags.action || field.action === flags.action).map(field => ({
+            ...field, options: page.forms.flatMap(form => form.fields.filter(item => item.name === field.name)).at(0)?.options || [],
+          })) };
+      });
+    }
+    case 'read': {
+      const path = nativePath(route, entry.query_keys, flags.param);
+      const account = route.startsWith(professionals);
+      return browserSession(async read => {
+        const page = await read(path, { account });
+        return { ...safePage(page, path), forms: page.forms.filter(form => form.method === 'POST' && form.action).map(form => ({
+          path: new URL(form.action, origin).pathname, fields: formFields(form),
+        })) };
+      }, { publicRead: !account });
+    }
+    case 'help-search': {
+      if (!args[0].trim()) throw usage('Enter a help search keyword.');
+      return browserSession(async (read, send, searchHelp) => {
+        const page = await read('/ayuda.php');
+        const form = chooseForm(page.forms.filter(item => item.method === 'POST' && item.action === '/ayuda.php' &&
+          item.fields.some(field => field.name === 'pclave') && item.fields.some(field => field.name === 'buscar')));
+        const request = nativeRequest(form, { pclave: args[0] }, 'buscar');
+        const response = await searchHelp(request.body);
+        if (response.redirected) throw unavailable('The help search redirected instead of returning results.');
+        return safePage(response, route);
+      });
+    }
+    case 'company': {
+      const target = url(args[0]);
+      if (target.search || !companyPath.test(target.pathname)) throw usage('Use a company URL ending in /re-ID.');
+      return browserSession(async read => safePage(await read(target.pathname), target.pathname), { publicRead: true });
+    }
+    case 'technology': {
+      const technology = args[0].trim().toLowerCase().replace(/\s+/g, '-');
+      if (!technology || ['.', '..'].includes(technology) || /[/?\\]/.test(technology)) throw usage('Use a native technology slug.');
+      const path = '/ofertas-trabajo/' + encodeURIComponent(technology);
+      return browserSession(async read => {
+        const page = await read(path);
+        return { ...safePage(page, path), items: offerLinks(page),
+          next_url: nextPage(page, u => u.pathname === routes.search, 'pagina', 1) };
+      }, { publicRead: true });
+    }
+    case 'offer-preview':
+    case 'preview': {
+      const offer = entry.handler === 'offer-preview' ? offerRoute(args[0]) : null;
+      const expected = route.startsWith('/{offer}/') ? offer : route;
+      const fields = await fieldsFromFile(flags.fields);
+      const preview = forms => {
+        const eligible = forms.filter(form => form.method === 'POST' && form.action && url(form.action).pathname === expected &&
+          (!flags.control || form.fields.some(field => field.name === flags.control)));
+        const form = chooseForm(eligible);
+        const submit = form.fields.some(field => field.name === flags.control && field.type === 'submit') ? flags.control : undefined;
+        const request = nativeRequest(form, fields, submit, { redactHidden: true });
+        if (request.method !== 'POST' || request.path.split('?')[0] !== expected) throw unavailable('Unexpected native form destination.');
+        return { dry_run: true, transmitted: false, request, form_fields: formFields(form) };
+      };
+      if (flags['form-file'] && flags['live-form']) throw usage('Choose --form-file or --live-form.');
+      if (flags['form-file']) {
+        let form;
+        try { form = JSON.parse(await readFile(flags['form-file'], 'utf8')); }
+        catch { throw usage('Cannot read the saved native form.'); }
+        if (!form || !Array.isArray(form.fields)) throw usage('Expected a saved native form.');
+        return { ...preview([form]), source: 'saved_form' };
+      }
+      const sample = entry.sample && JSON.parse(await readFile(new URL('./fixtures/' + entry.sample, import.meta.url), 'utf8'));
+      const sampleForms = (sample?.requests || sample?.forms || []).filter(form => form.method && form.fields?.some(field => field?.name ?? field));
+      if (!flags['live-form']) {
+        const candidates = sampleForms.filter(form => !flags.control || form.fields.some(field => (field.name ?? field) === flags.control));
+        if (flags.control && sampleForms.length && !candidates.length) throw usage('The shipped sample has no such form control.');
+        if (candidates.length !== 1) {
+          return templatePreview(method, expected, 'Supply --form-file, use --control to choose a sample, or use --live-form to inspect the current form.');
+        }
+        return { ...preview(candidates.map(form => ({ method: form.method, encoding: 'application/x-www-form-urlencoded',
+          action: (form.path || form.action).includes('{') ? expected : form.path || form.action,
+          fields: form.fields.map(field => typeof field === 'string' ? { name: field, type: 'text' } : field)
+            .filter(field => field.name).map(field => ({ value: '', ...field })) }))), source: 'shipped_sample' };
+      }
+      if (!offer && !entry.form_source && !inventory.routes.some(row => row.route === 'GET ' + route && row.handler !== 'blocked')) {
+        throw unavailable('Provide --form-file with an already captured native form.');
+      }
+      const path = offer || entry.form_source || route + (route === routes.profile ? '?idversion_curri=' + cvVersion(flags) : '');
+      return browserSession(async read => ({ ...preview((await read(path, { account: path.startsWith(professionals) })).forms), source: 'live_form' }), { preview: true });
+    }
+    default:
+      return perform(entry.handler, args, flags);
+  }
+}
+
+// The family exit table (README); names and next steps only describe it.
+function driftError(command, field) {
+  return Object.assign(new CliError(4, 'Response drift in ' + command + ': ' + field, null,
+    'Run `tecnoempleo drift` to check local fixtures. Inspect the website and update the parser and fixtures if the field has changed.'),
+  { drift: true, details: { command, field } });
+}
+
+const exits = {
+  1: ['failed', false, 'Local CLI failure. If it repeats, check the site for changes.'],
+  2: ['usage', false, 'Fix the arguments; see tecnoempleo COMMAND --help.'],
+  3: ['session', true, 'Open the signed-in Tecnoempleo tab in Chrome (TECNOEMPLEO_CDP_PORT) or log in by hand, then retry.'],
+  4: ['unavailable', false, 'Tecnoempleo failed, rejected the request or the resource is unavailable. Read the message; do not retry blindly.'],
+  5: ['blocked', false, 'Stop. Wait out the challenge, rate limit, cooldown or the other running command before any retry.'],
+};
+
+async function doctor(live) {
+  const exists = path => access(path).then(() => true, () => false);
+  const pause = Number(await readFile(runtime + '.backoff', 'utf8').catch(() => 0));
+  const data = {
+    node: process.version,
+    cli: { routes: inventory.routes.length, endpoints_doc: 'docs/endpoints.md', manifest: 'fixtures/manifest.json' },
+    cdp: { host: '127.0.0.1', port: Number(cdpPort), checked: false },
+    config: { file: configFile, exists: await exists(configFile), TECNOEMPLEO_CDP_PORT: cdpPort, TECNOEMPLEO_CV_ID: Boolean(setting('TECNOEMPLEO_CV_ID')) },
+    secrets: { names: [], note: 'No secret is read or stored; login uses the Chrome password autofill.' },
+    auth_source: 'chrome-session',
+    state: {
+      runtime_prefix: runtime,
+      lock_file_present: await exists(runtime + '.lock'),
+      cooldown_seconds_left: Math.max(0, Math.ceil((pause - Date.now()) / 1000)),
+    },
+    exit_codes: Object.fromEntries([[0, { outcome: 'ok', meaning: 'Success or preview.' }],
+      ...Object.entries(exits).map(([code, [outcome, , meaning]]) => [code, { outcome, meaning }])]),
+    live: null,
+  };
+  if (!live) return data;
+  // Exactly one GET of the account page: preview mode never logs in, never opens a tab and never repeats the read.
+  const account = professionals + 'candidat.php';
+  data.live = await browserSession(async read => {
+    const page = await read(account, { account: true });
+    return { path: account, http: page.status, authenticated: Boolean(page.authenticated) };
+  }, { preview: true });
+  data.cdp.checked = true;
+  return data;
+}
+
+// Offline: every catalogued fixture exists and every handler is implemented. --live: the pinned public assets
+// still carry the literals the CLI depends on (anonymous GETs outside Chrome, one at a time).
+async function drift(live) {
+  const exists = path => access(new URL('./fixtures/' + path, import.meta.url)).then(() => true, () => false);
+  const problems = [];
+  for (const row of inventory.routes) {
+    for (const file of [row.sample, row.output].filter(Boolean)) if (!await exists(file)) problems.push({ missing_fixture: file });
+    if (!nativeSpecs[row.handler] && !commands[row.handler]) problems.push({ unknown_handler: row.handler, command: row.command });
+    if (row.classification === 'read' && row.output && await exists(row.output)) {
+      const sample = JSON.parse(await readFile(new URL('./fixtures/' + row.output, import.meta.url), 'utf8'));
+      const field = sample.ok && responseDrift(row.command, sample.data);
+      if (field) problems.push({ command: row.command, field });
+    }
+  }
+  const bundles = [];
+  const backoff = runtime + '.backoff';
+  if (live && Number(await readFile(backoff, 'utf8').catch(() => 0)) > Date.now()) throw new CliError(5, 'Tecnoempleo cooldown is active.');
+  for (const bundle of live ? inventory.bundles : []) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    let response;
+    try { response = await fetch(bundle.url, { redirect: 'manual', signal: AbortSignal.timeout(20000) }); }
+    catch { throw new CliError(4, 'A pinned Tecnoempleo asset could not be fetched.'); }
+    if ([403, 429].includes(response.status) || response.headers.get('cf-mitigated') === 'challenge') {
+      const retryAfter = response.headers.get('retry-after');
+      const until = retryAfter && Number.isNaN(Number(retryAfter)) ? Date.parse(retryAfter) : Date.now() + Number(retryAfter) * 1000;
+      await writeFile(backoff, String(Math.max(Date.now() + 60000, until || 0)), { mode: 0o600 });
+      throw new CliError(5, 'Tecnoempleo refused the anonymous asset request. Stopped; cooldown saved.', response.status);
+    }
+    const body = Buffer.from(await response.arrayBuffer());
+    const text = body.toString('utf8');
+    const result = { url: bundle.url, http: response.status,
+      same_bytes: bundle.sha256 ? createHash('sha256').update(body).digest('hex') === bundle.sha256 : null,
+      missing_literals: response.status === 200 ? bundle.literals.filter(literal => !text.includes(literal)) : bundle.literals };
+    bundles.push(result);
+    if (result.http !== 200 || result.same_bytes === false || result.missing_literals.length) problems.push(result);
+  }
+  const data = { routes: inventory.routes.length, bundles: live ? bundles : null, drift: problems };
+  if (problems.length) throw Object.assign(new CliError(1, 'Drift detected: see error.details.'), { details: data });
+  return data;
+}
+
+async function main() {
+  session.relogin = !process.argv.includes('--no-relogin');
+  const argv = process.argv.slice(2).filter(value => !['--json', '--no-relogin', '--soft-drift'].includes(value));
+  if (argv[0] === 'api') {
+    argv.shift();
+    if (!argv.length || ['--help', '-h'].includes(argv[0])) return apiHelp();
+  }
+  const [command, ...args] = argv;
+  if (!command || ['--help', '-h'].includes(command)) return help();
+  if (command === 'doctor') {
+    if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo doctor [--live]\n\nOffline self-check. JSON output by default. No network, no Chrome.\n  --live  Also read the account page once through the signed-in Chrome (one GET; never logs in, opens a tab or retries).');
+    if (args.some(x => x !== '--live')) throw usage('doctor takes only --live.');
+    return success(await doctor(args.includes('--live')));
+  }
+  if (command === 'selftest') {
+    if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo selftest [--live]\n\nOffline replay of task fixtures. --live runs safe task reads, paced, without re-login. Add --json for the result envelope.');
+    if (args.some(x => x !== '--live')) throw usage('selftest takes only --live.');
+    const result = await runSelftest(Object.keys(taskHelp).filter(name => nativeCommands[name].classification === 'read'),
+      nativeCommands, args.includes('--live'));
+    if (process.argv.includes('--json')) {
+      if (result.failures) throw Object.assign(new CliError(4, 'Selftest failed. See error.details.'), { details: result });
+      return success(result);
+    }
+    console.table(result.rows);
+    process.exitCode = result.failures ? 4 : 0;
+    return;
+  }
+  if (command === 'drift') {
+    if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo drift [--live]\n\nOffline: fixtures and handlers of fixtures/manifest.json. --live: re-fetch the pinned public assets and check their literals.');
+    if (args.some(x => x !== '--live')) throw usage('drift takes only --live.');
+    return success(await drift(args.includes('--live')));
+  }
+  if (!Object.hasOwn(nativeCommands, command)) throw usage('Unknown command. Use --help.');
+  if (args.some(x => ['--help', '-h'].includes(x))) return help(command);
+  const entry = nativeCommands[command];
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options: nativeSpecs[entry.handler]?.[1] || options[entry.handler], allowPositionals: true });
+  } catch {
+    throw usage('Invalid command arguments. Use command --help.');
+  }
+  const required = ['offer', 'apply', 'application', 'technology', 'company', 'help-search', 'registration-preview', 'registration-view', 'offer-preview'].includes(entry.handler);
+  if (parsed.positionals.length > Number(required || entry.handler === 'search') ||
+      required && parsed.positionals.length !== 1) throw usage('Incorrect number of arguments.');
+  let data;
+  try {
+    data = await nativeEndpoint(entry, parsed.positionals, parsed.values);
+  } catch (error) {
+    if (error.responseField) throw driftError(command, error.responseField);
+    throw error;
+  }
+  const warnings = [];
+  if (entry.classification === 'read') {
+    const field = responseDrift(command, data, field => warnings.push({ code: 'drift', command, field }));
+    if (field) throw driftError(command, field);
+  }
+  success(data, warnings);
+}
+
+function success(data, warnings = []) {
+  print({ schema_version: 2, ok: true, outcome: data?.dry_run ? 'preview' : 'ok', exit_code: 0, data, error: null,
+    ...(warnings.length && { warnings }) });
+}
+
+main().catch(error => {
+  const known = error instanceof CliError;
+  const exit = process.exitCode = known ? error.code : 1;
+  const [name, retryable, nextStep] = exits[exit] ?? exits[1];
+  // write_happened: null when the application POST may have landed (sent, then no receipt), false otherwise.
+  const outcome = error.writeUnknown ? 'write_unverified' : error.drift ? 'drift' : name;
+  print({ schema_version: 2, ok: false, outcome, exit_code: exit, data: null, error: {
+    code: outcome,
+    message: known ? error.message : 'Local Tecnoempleo CLI failure.',
+    retryable: retryable && !error.writeUnknown,
+    write_happened: error.writeUnknown ? null : false,
+    next_step: error.writeUnknown ? 'Check mis-candidaturas before any retry; never resend automatically.' : error.nextStep ?? nextStep,
+    http: known ? error.http : null,
+    details: known ? error.details : undefined,
+  } });
+});

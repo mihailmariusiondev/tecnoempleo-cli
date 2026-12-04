@@ -1,0 +1,36 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/ofertas-trabajo/angular",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "items": [
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "url": "https://www.tecnoempleo.com/arquitecto-senior-net-angular-digital-talent-agenc/net-java/rf-[redactado]"
+      },
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "url": "https://www.tecnoempleo.com/senior-fullstack-angular-nodejs-remoto/node-angular-mongodb/rf-[redactado]"
+      },
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "url": "https://www.tecnoempleo.com/desarrollador-full-stack-java-y-o-angular-ficticia/java/rf-[redactado]"
+      }
+    ],
+    "next_url": "/ofertas-trabajo/?te=%5Bredactado%5D&pagina=%5Bredactado%5D"
+  },
+  "error": null
+}

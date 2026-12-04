@@ -1,0 +1,25 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "GET",
+    "path": "/profesionales/segui.php?reenviar=1",
+    "query_keys": [
+      "reenviar",
+      "refer"
+    ]
+  },
+  "evidencia": "reenviar-candidatura.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "path": "/profesionales/segui.php?reenviar=1",
+      "method": "GET",
+      "dry_run": true,
+      "transmitted": false
+    },
+    "error": null
+  }
+}

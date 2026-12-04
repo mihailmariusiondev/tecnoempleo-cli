@@ -1,0 +1,34 @@
+{
+  "capture": "live_chrome_document",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/ayuda.php",
+  "http": 200,
+  "candidate_navigation": true,
+  "heading_count": 6,
+  "link_count": 208,
+  "forms": [
+    {
+      "method": "GET",
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "fields": [
+        {
+          "name": "pclave",
+          "type": "text"
+        },
+        {
+          "name": "buscar",
+          "type": "submit"
+        }
+      ]
+    }
+  ]
+}

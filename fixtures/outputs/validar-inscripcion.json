@@ -1,0 +1,41 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "GET",
+    "path": "/validacion_enviar.php",
+    "query_keys": [
+      "refer",
+      "TK"
+    ]
+  },
+  "evidencia": "validacion_enviar.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "source": "live_offer",
+      "offer": "[redactado]",
+      "registration_blocked": true,
+      "first_step": {
+        "path": "/validacion_enviar.php",
+        "method": "GET",
+        "query": [
+          [
+            "refer",
+            "[redactado]"
+          ],
+          [
+            "TK",
+            "[redactado]"
+          ]
+        ]
+      },
+      "final_request": null
+    },
+    "error": null
+  }
+}

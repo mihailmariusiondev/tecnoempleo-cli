@@ -1,0 +1,114 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/curriculum.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [],
+    "text": "[redactado]",
+    "editors": [
+      {
+        "editor": "funciones",
+        "urls": [
+          "/profesionales/ajax_controller/modal_funciones.php?idversion_curri=%5Bredactado%5D&cmd_accion=%5Bredactado%5D"
+        ],
+        "items": []
+      },
+      {
+        "editor": "datos_personales",
+        "urls": [
+          "/profesionales/ajax_controller/modal_datos_personales.php?idversion_curri=%5Bredactado%5D&cmd_accion=%5Bredactado%5D"
+        ],
+        "items": []
+      },
+      {
+        "editor": "experiencia",
+        "urls": [
+          "/profesionales/ajax_controller/modal_experiencia.php?idversion_curri=%5Bredactado%5D"
+        ],
+        "items": []
+      }
+    ],
+    "unresolved_catalogs": [],
+    "forms": [
+      {
+        "id": null,
+        "fields": [
+          {
+            "name": "te",
+            "type": "text",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "value": ""
+          },
+          {
+            "name": "",
+            "type": "submit",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "value": ""
+          }
+        ]
+      },
+      {
+        "id": null,
+        "fields": [
+          {
+            "name": "idioma_nuevo_cv",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "cmd_cambiar_idioma_cv",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "idversion_curri",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          }
+        ]
+      },
+      {
+        "id": null,
+        "fields": [
+          {
+            "name": "cmd_cambiar_nombre_cv",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "idversion_curri_post",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "nombre_nuevo_cv",
+            "type": "text",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "value": "[redactado]"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

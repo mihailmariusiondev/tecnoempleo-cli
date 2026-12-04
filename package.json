@@ -1,0 +1,37 @@
+{
+  "name": "tecnoempleo-cli",
+  "version": "1.1.0",
+  "description": "Unofficial CLI for Tecnoempleo candidate pages through your signed-in Chrome: search, applications, messages, CV forms, previews before every write.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "tecnoempleo": "./tecnoempleo"
+  },
+  "files": [
+    "config.example",
+    "tecnoempleo",
+    "browser.mjs",
+    "response-schema.mjs",
+    "selftest.mjs",
+    "fixtures/",
+    "docs/",
+    "README.md",
+    "skill/",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "keywords": [
+    "tecnoempleo",
+    "jobs",
+    "cli",
+    "job-search"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

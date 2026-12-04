@@ -1,0 +1,62 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/imper.php",
+    "field_names": [
+      "impe",
+      "boton"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/imper.php",
+        "fields": [
+          {
+            "name": "impe",
+            "type": "radio"
+          },
+          {
+            "name": "impe",
+            "type": "radio"
+          },
+          {
+            "name": "impe",
+            "type": "radio"
+          },
+          {
+            "name": "boton",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "guardar-permisos-de-impresion.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/imper.php",
+        "method": "POST",
+        "fields": [
+          [
+            "impe",
+            "[redactado]"
+          ],
+          [
+            "boton",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

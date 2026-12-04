@@ -1,0 +1,44 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/ajax_controller/modal_cvtxt.php",
+  "query_keys": [
+    "idversion_curri"
+  ],
+  "http": 200,
+  "account_navigation": false,
+  "forms": [
+    {
+      "id": "form_cvtxt",
+      "method": "POST",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/profesionales/ajax_controller/modal_cvtxt.php",
+      "query_keys": [
+        "idversion_curri"
+      ],
+      "fields": [
+        {
+          "name": "idversion_curri",
+          "type": "hidden"
+        },
+        {
+          "name": "cmd_accion",
+          "type": "hidden"
+        },
+        {
+          "name": "curriculum",
+          "type": "textarea",
+          "maximum": 25000
+        },
+        {
+          "name": "guardar_cv_txt",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "guardar-cv-en-texto": "sin respuesta: no ejecutado por regla"
+  }
+}

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Offline checks: abbreviated execution flags are rejected, counts are current, fixtures exist. No network, no Chrome.
+set -u
+cd "$(dirname "$0")/.."
+fail=0
+url='https://www.tecnoempleo.com/x/y/rf-0123456789abcdefghij'
+for args in "apply $url --form-file x --sen" "apply $url --form-file x --se" "apply $url --form-file x --con" "apply $url --form-file x --conf" "apply $url --form-file x --com" "guardar-cv-en-texto --dry --fields x"; do
+  out=$(./tecnoempleo $args 2>&1); code=$?
+  [ "$code" = 2 ] && grep -q '"outcome": "usage"' <<<"$out" || { echo "FAIL not rejected: tecnoempleo $args (exit $code)"; fail=1; }
+done
+# A preview meeting an expired session fails with exit 3 before any login (fake CDP tab list, no Chrome touched).
+node --input-type=module -e "
+globalThis.fetch = async () => ({ ok: true, json: async () => [{ type: 'page', url: 'https://www.tecnoempleo.com/?finsesion=1', title: '' }] });
+const { browserSession } = await import('./browser.mjs');
+try { await browserSession(async () => 'ran', { preview: true }); process.exit(1); }
+catch (error) { process.exit(error.code === 3 && error.nextStep ? 0 : 1); }
+" || { echo "FAIL preview renewal guard"; fail=1; }
+python3 scripts/coverage.py --check || fail=1
+./tecnoempleo drift >/dev/null || { echo "FAIL drift"; fail=1; }
+[ "$fail" = 0 ] && echo "ok"
+exit "$fail"

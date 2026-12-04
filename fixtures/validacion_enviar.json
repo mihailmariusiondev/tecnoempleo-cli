@@ -1,0 +1,24 @@
+{
+  "capture": "live_owner_redirect",
+  "date": "2026-11-23",
+  "method": "GET",
+  "http": 302,
+  "path": "/validacion_enviar.php",
+  "query_keys": [
+    "refer",
+    "TK"
+  ],
+  "location": {
+    "path": "enviar.php",
+    "query_keys": [
+      "nue_fin",
+      "refer",
+      "TK"
+    ]
+  },
+  "safety": "The registration chain can submit on GET. Both routes are blocked.",
+  "escrituras_no_ejecutadas": {
+    "validar-inscripcion": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

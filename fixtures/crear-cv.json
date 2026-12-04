@@ -1,0 +1,50 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/candidat.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/candidat.php",
+      "fields": [
+        {
+          "name": "crear_cv",
+          "type": "radio"
+        },
+        {
+          "name": "crear_cv",
+          "type": "radio"
+        },
+        {
+          "name": "crear_cv_base",
+          "type": "select-one"
+        },
+        {
+          "name": "crear_cv",
+          "type": "radio"
+        },
+        {
+          "name": "crear_cv",
+          "type": "radio"
+        },
+        {
+          "name": "crear_cv_base_ingles",
+          "type": "select-one"
+        },
+        {
+          "name": "nombre_cv",
+          "type": "text"
+        },
+        {
+          "name": "cmd_crear_cv",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "crear-cv": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

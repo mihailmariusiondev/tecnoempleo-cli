@@ -1,0 +1,18 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/leeroff5.php",
+  "query_keys": [
+    "refer",
+    "carpeta",
+    "estado",
+    "pagina",
+    "ordenar",
+    "fav"
+  ],
+  "http": 200,
+  "account_navigation": true,
+  "accounts_offer_heading": true,
+  "confirmation_markers": []
+}

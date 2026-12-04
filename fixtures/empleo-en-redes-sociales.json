@@ -1,0 +1,21 @@
+{
+  "capture": "live_chrome_document",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/buscar-trabajo/empleo-redes-sociales.php",
+  "http": 200,
+  "candidate_navigation": true,
+  "heading_count": 9,
+  "link_count": 42,
+  "forms": [
+    {
+      "method": "GET",
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        }
+      ]
+    }
+  ]
+}

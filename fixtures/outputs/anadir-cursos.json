@@ -1,0 +1,111 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/ajax_controller/modal_cursos.php",
+    "query_keys": [
+      "idversion_curri"
+    ],
+    "field_names": [
+      "idversion_curri",
+      "idcurso",
+      "nombre",
+      "duracion",
+      "fecha_curso",
+      "contenidos",
+      "cmd_anadir"
+    ],
+    "formularios_observados": [
+      {
+        "id": "form_cursos",
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/ajax_controller/modal_cursos.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "idcurso",
+            "type": "hidden"
+          },
+          {
+            "name": "nombre",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "duracion",
+            "type": "number",
+            "required": true
+          },
+          {
+            "name": "fecha_curso",
+            "type": "select-one",
+            "required": true,
+            "options": 69
+          },
+          {
+            "name": "contenidos",
+            "type": "textarea",
+            "required": true,
+            "maximum": 250
+          },
+          {
+            "name": "cmd_anadir",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "modal_cursos.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/ajax_controller/modal_cursos.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "idcurso",
+            "[redactado]"
+          ],
+          [
+            "nombre",
+            "[redactado]"
+          ],
+          [
+            "duracion",
+            "[redactado]"
+          ],
+          [
+            "fecha_curso",
+            "[redactado]"
+          ],
+          [
+            "contenidos",
+            "[redactado]"
+          ],
+          [
+            "cmd_anadir",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

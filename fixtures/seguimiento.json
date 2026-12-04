@@ -1,0 +1,15 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/seguimiento.php",
+  "query_keys": [
+    "referencia"
+  ],
+  "http": 200,
+  "account_navigation": true,
+  "labels": [
+    "CV leído",
+    "CV enviado"
+  ]
+}

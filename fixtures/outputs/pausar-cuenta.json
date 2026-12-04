@@ -1,0 +1,21 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "GET",
+    "path": "/profesionales/bajas_pausa.php"
+  },
+  "evidencia": "pausar-cuenta.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "path": "/profesionales/bajas_pausa.php",
+      "method": "GET",
+      "dry_run": true,
+      "transmitted": false
+    },
+    "error": null
+  }
+}

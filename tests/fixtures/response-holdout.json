@@ -1,0 +1,118 @@
+{
+  "buscar-ofertas": {
+    "items": [
+      {
+        "reference": "[redacted]",
+        "title": "[redacted]",
+        "company": "[redacted]",
+        "date": "[redacted]",
+        "location": "[redacted]",
+        "role": "[redacted]",
+        "salary": null,
+        "applied": false,
+        "url": "[redacted]",
+        "remote": true
+      },
+      {
+        "reference": "[redacted]",
+        "title": "[redacted]",
+        "company": "[redacted]",
+        "date": "[redacted]",
+        "location": "[redacted]",
+        "role": "[redacted]",
+        "salary": "[redacted]",
+        "applied": false,
+        "url": "[redacted]",
+        "remote": false
+      },
+      {
+        "reference": "[redacted]",
+        "title": "[redacted]",
+        "company": "[redacted]",
+        "date": "[redacted]",
+        "location": "[redacted]",
+        "role": "[redacted]",
+        "salary": "[redacted]",
+        "applied": false,
+        "url": "[redacted]",
+        "remote": false
+      },
+      {
+        "reference": "[redacted]",
+        "title": "[redacted]",
+        "company": "[redacted]",
+        "company_url": "[redacted]",
+        "date": "[redacted]",
+        "location": "[redacted]",
+        "role": "[redacted]",
+        "salary": "[redacted]",
+        "applied": false,
+        "url": "[redacted]",
+        "remote": true
+      },
+      {
+        "reference": "[redacted]",
+        "title": "[redacted]",
+        "company": "[redacted]",
+        "date": "[redacted]",
+        "location": "[redacted]",
+        "role": "[redacted]",
+        "salary": null,
+        "applied": false,
+        "url": "[redacted]",
+        "remote": true
+      }
+    ],
+    "items_on_page": 1,
+    "total": 1,
+    "next_url": "[redacted]",
+    "path": "[redacted]",
+    "http": 1,
+    "title": "[redacted]",
+    "headings": [
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]",
+      "[redacted]"
+    ],
+    "text": "[redacted]"
+  },
+  "ultimas-ofertas": {
+    "path": "[redacted]",
+    "http": 1,
+    "title": "[redacted]",
+    "headings": [
+      "[redacted]"
+    ],
+    "text": "[redacted]",
+    "forms": []
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "capture": "live_chrome_document",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/profesionales/exportacion-datos-xml.php",
+  "http": 200,
+  "candidate_navigation": true,
+  "heading_count": 1,
+  "link_count": 44,
+  "forms": [
+    {
+      "method": "GET",
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "fields": [
+        {
+          "name": "action",
+          "type": "submit"
+        }
+      ]
+    }
+  ]
+}

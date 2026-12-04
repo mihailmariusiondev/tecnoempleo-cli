@@ -1,0 +1,28 @@
+{
+  "capture": "live_native_form",
+  "source": "/profesionales/cambemail.php",
+  "forms": [
+    {
+      "path": "/profesionales/cambemail.php",
+      "method": "POST",
+      "fields": [
+        {
+          "name": "email",
+          "type": "email"
+        },
+        {
+          "name": "password",
+          "type": "password"
+        },
+        {
+          "name": "boton",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "guardar-correo": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

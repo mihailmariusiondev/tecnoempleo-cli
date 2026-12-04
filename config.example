@@ -1,0 +1,4 @@
+# Save as ${XDG_CONFIG_HOME:-$HOME/.config}/tecnoempleo-cli/config.
+TECNOEMPLEO_CDP_PORT=9222
+# TECNOEMPLEO_CDP_TAB=
+# TECNOEMPLEO_CV_ID=

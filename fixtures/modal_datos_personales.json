@@ -1,0 +1,138 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/ajax_controller/modal_datos_personales.php",
+  "query_keys": [
+    "idversion_curri",
+    "cmd_accion"
+  ],
+  "http": 200,
+  "account_navigation": false,
+  "forms": [
+    {
+      "id": "form_datos_personales",
+      "method": "POST",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/profesionales/ajax_controller/modal_datos_personales.php",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "idversion_curri",
+          "type": "hidden"
+        },
+        {
+          "name": "impe",
+          "type": "hidden"
+        },
+        {
+          "name": "cnombre",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "dianacimiento",
+          "type": "select-one",
+          "required": true,
+          "options": 32
+        },
+        {
+          "name": "mesnacimiento",
+          "type": "select-one",
+          "required": true,
+          "options": 13
+        },
+        {
+          "name": "anonacimiento",
+          "type": "select-one",
+          "required": true,
+          "options": 77
+        },
+        {
+          "name": "ocultnac",
+          "type": "checkbox"
+        },
+        {
+          "name": "capellidos",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "dni",
+          "type": "text"
+        },
+        {
+          "name": "tfno1",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "tfno2",
+          "type": "text"
+        },
+        {
+          "name": "hora",
+          "type": "select-one",
+          "options": 5
+        },
+        {
+          "name": "cdireccion",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "cpostal",
+          "type": "text",
+          "required": true,
+          "maximum": 6
+        },
+        {
+          "name": "cpais",
+          "type": "select-one",
+          "required": true,
+          "options": 1
+        },
+        {
+          "name": "cpoblacion",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "cdireccion2",
+          "type": "text"
+        },
+        {
+          "name": "cpostal2",
+          "type": "text",
+          "maximum": 6
+        },
+        {
+          "name": "cpais2",
+          "type": "select-one",
+          "options": 1
+        },
+        {
+          "name": "cpoblacion2",
+          "type": "text"
+        },
+        {
+          "name": "nacionalidad[]",
+          "type": "select-multiple",
+          "options": 1
+        },
+        {
+          "name": "permisos_trabajo[]",
+          "type": "select-multiple",
+          "options": 1
+        },
+        {
+          "name": "guardar_datos_personales",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "guardar-datos-personales": "sin respuesta: no ejecutado por regla"
+  }
+}

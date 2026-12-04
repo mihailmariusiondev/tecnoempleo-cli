@@ -1,0 +1,81 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/ajax_controller/modal_cvtxt.php",
+    "query_keys": [
+      "idversion_curri"
+    ],
+    "field_names": [
+      "idversion_curri",
+      "cmd_accion",
+      "curriculum",
+      "guardar_cv_txt"
+    ],
+    "formularios_observados": [
+      {
+        "id": "form_cvtxt",
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/ajax_controller/modal_cvtxt.php",
+        "query_keys": [
+          "idversion_curri"
+        ],
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "cmd_accion",
+            "type": "hidden"
+          },
+          {
+            "name": "curriculum",
+            "type": "textarea",
+            "maximum": 25000
+          },
+          {
+            "name": "guardar_cv_txt",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "modal_cvtxt.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/ajax_controller/modal_cvtxt.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "cmd_accion",
+            "[redactado]"
+          ],
+          [
+            "curriculum",
+            "[redactado]"
+          ],
+          [
+            "guardar_cv_txt",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/curriculum.php",
+  "query_keys": [
+    "idversion_curri"
+  ],
+  "http": 200,
+  "account_navigation": true,
+  "editors": [
+    "/profesionales/ajax_controller/modal_cursos.php",
+    "/profesionales/ajax_controller/modal_cvtxt.php",
+    "/profesionales/ajax_controller/modal_datos_personales.php",
+    "/profesionales/ajax_controller/modal_estudios.php",
+    "/profesionales/ajax_controller/modal_experiencia.php",
+    "/profesionales/ajax_controller/modal_funciones.php",
+    "/profesionales/ajax_controller/modal_identidad.php",
+    "/profesionales/ajax_controller/modal_idiomas.php",
+    "/profesionales/ajax_controller/modal_otras_especificaciones.php",
+    "/profesionales/ajax_controller/modal_referencias.php",
+    "/profesionales/ajax_controller/modal_tecnologias.php"
+  ],
+  "forms": [
+    {
+      "id": null,
+      "method": "GET",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/ofertas-trabajo/",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        },
+        {
+          "name": "",
+          "type": "submit"
+        }
+      ]
+    },
+    {
+      "id": null,
+      "method": "POST",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/profesionales/curriculum.php",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "idioma_nuevo_cv",
+          "type": "hidden"
+        },
+        {
+          "name": "cmd_cambiar_idioma_cv",
+          "type": "hidden"
+        },
+        {
+          "name": "idversion_curri",
+          "type": "hidden"
+        },
+        {
+          "name": "",
+          "type": "submit"
+        }
+      ]
+    },
+    {
+      "id": null,
+      "method": "POST",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/profesionales/curriculum.php",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "cmd_cambiar_nombre_cv",
+          "type": "hidden"
+        },
+        {
+          "name": "idversion_curri_post",
+          "type": "hidden"
+        },
+        {
+          "name": "nombre_nuevo_cv",
+          "type": "text"
+        },
+        {
+          "name": "",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "guardar-cv": "sin respuesta: no ejecutado por regla"
+  }
+}

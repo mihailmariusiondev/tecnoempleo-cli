@@ -1,0 +1,61 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/{offer}/{technologies}/rf-{reference}",
+    "field_names": [
+      "email_oferta",
+      "num_wa",
+      "accion",
+      "btn_wa"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/{offer}/{technologies}/rf-{reference}",
+        "fields": [
+          "email_oferta",
+          "",
+          "num_wa",
+          "accion",
+          "btn_wa"
+        ]
+      }
+    ]
+  },
+  "evidencia": "enviar-oferta-mas-tarde.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/{offer}/{technologies}/rf-{reference}",
+        "method": "POST",
+        "fields": [
+          [
+            "email_oferta",
+            "[redactado]"
+          ],
+          [
+            "num_wa",
+            "[redactado]"
+          ],
+          [
+            "accion",
+            "[redactado]"
+          ],
+          [
+            "btn_wa",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

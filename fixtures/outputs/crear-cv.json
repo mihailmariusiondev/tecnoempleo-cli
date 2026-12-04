@@ -1,0 +1,93 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/candidat.php",
+    "field_names": [
+      "crear_cv",
+      "crear_cv_base",
+      "crear_cv_base_ingles",
+      "nombre_cv",
+      "cmd_crear_cv"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/candidat.php",
+        "fields": [
+          {
+            "name": "crear_cv",
+            "type": "radio"
+          },
+          {
+            "name": "crear_cv",
+            "type": "radio"
+          },
+          {
+            "name": "crear_cv_base",
+            "type": "select-one"
+          },
+          {
+            "name": "crear_cv",
+            "type": "radio"
+          },
+          {
+            "name": "crear_cv",
+            "type": "radio"
+          },
+          {
+            "name": "crear_cv_base_ingles",
+            "type": "select-one"
+          },
+          {
+            "name": "nombre_cv",
+            "type": "text"
+          },
+          {
+            "name": "cmd_crear_cv",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "crear-cv.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/candidat.php",
+        "method": "POST",
+        "fields": [
+          [
+            "crear_cv",
+            "[redactado]"
+          ],
+          [
+            "crear_cv_base",
+            "[redactado]"
+          ],
+          [
+            "crear_cv_base_ingles",
+            "[redactado]"
+          ],
+          [
+            "nombre_cv",
+            "[redactado]"
+          ],
+          [
+            "cmd_crear_cv",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

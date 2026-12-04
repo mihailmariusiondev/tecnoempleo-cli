@@ -1,0 +1,96 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/alertas.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/alertas.php",
+        "fields": [
+          {
+            "name": "nombre",
+            "type": "text",
+            "label": "",
+            "required": false,
+            "maximum": 100
+          },
+          {
+            "name": "tecnologia[]",
+            "type": "select-multiple",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "options": [
+              {
+                "value": "[redactado]",
+                "label": "[redactado]",
+                "selected": false
+              },
+              {
+                "value": "[redactado]",
+                "label": "[redactado]",
+                "selected": false
+              },
+              {
+                "value": "[redactado]",
+                "label": "[redactado]",
+                "selected": false
+              }
+            ]
+          },
+          {
+            "name": "tecnologia_abierta",
+            "type": "text",
+            "label": "",
+            "required": false,
+            "maximum": 50
+          }
+        ]
+      },
+      {
+        "path": "/profesionales/alertas.php",
+        "fields": [
+          {
+            "name": "accion",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "sistema_alerta",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": false
+            }
+          },
+          {
+            "name": "sistema_alerta",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

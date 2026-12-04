@@ -1,0 +1,72 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/conf_perfil_publico.php",
+    "field_names": [
+      "activar_perfil",
+      "descripcion",
+      "contactar_perfil_publico",
+      "guardar_perfil_publico"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/conf_perfil_publico.php",
+        "fields": [
+          {
+            "name": "activar_perfil",
+            "type": "hidden"
+          },
+          {
+            "name": "descripcion",
+            "type": "textarea"
+          },
+          {
+            "name": "contactar_perfil_publico",
+            "type": "checkbox"
+          },
+          {
+            "name": "guardar_perfil_publico",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "guardar-perfil-publico.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/conf_perfil_publico.php",
+        "method": "POST",
+        "fields": [
+          [
+            "activar_perfil",
+            "[redactado]"
+          ],
+          [
+            "descripcion",
+            "[redactado]"
+          ],
+          [
+            "contactar_perfil_publico",
+            "[redactado]"
+          ],
+          [
+            "guardar_perfil_publico",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

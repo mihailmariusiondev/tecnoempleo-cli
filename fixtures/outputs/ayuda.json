@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/ayuda.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/ayuda.php",
+        "fields": [
+          {
+            "name": "pclave",
+            "type": "text",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "buscar",
+            "type": "submit",
+            "label": "",
+            "required": false,
+            "maximum": null
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

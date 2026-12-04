@@ -1,0 +1,83 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/responder-kq.php",
+    "query_keys": [
+      "TK",
+      "utm_source",
+      "utm_medium",
+      "utm_content"
+    ],
+    "field_names": [
+      "respuestas_kq_despues{question_id}",
+      "enviar_despues"
+    ],
+    "formularios_observados": [
+      {
+        "id": null,
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/responder-kq.php",
+        "query_keys": [
+          "refer",
+          "TK"
+        ],
+        "fields": [
+          {
+            "name": "respuestas_kq_despues{question_id}",
+            "type": "radio"
+          },
+          {
+            "name": "respuestas_kq_despues{question_id}",
+            "type": "radio"
+          },
+          {
+            "name": "respuestas_kq_despues{question_id}",
+            "type": "radio"
+          },
+          {
+            "name": "respuestas_kq_despues{question_id}",
+            "type": "radio"
+          },
+          {
+            "name": "respuestas_kq_despues{question_id}",
+            "type": "textarea",
+            "maximum": 4000
+          },
+          {
+            "name": "enviar_despues",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "responder-kq.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/responder-kq.php",
+        "method": "POST",
+        "fields": [
+          [
+            "respuestas_kq_despues{question_id}",
+            "[redactado]"
+          ],
+          [
+            "enviar_despues",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

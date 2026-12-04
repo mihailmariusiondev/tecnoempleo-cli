@@ -1,0 +1,11 @@
+{
+  "capture": "native_link_only",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/profesionales/bajas.php",
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "cerrar-cuenta": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

@@ -1,0 +1,44 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/ajax_controller/modal_funciones.php",
+  "query_keys": [
+    "idversion_curri",
+    "cmd_accion"
+  ],
+  "http": 200,
+  "account_navigation": false,
+  "forms": [
+    {
+      "id": "form_funciones",
+      "method": "POST",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/profesionales/ajax_controller/modal_funciones.php",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "idversion_curri",
+          "type": "hidden"
+        },
+        {
+          "name": "cmd_accion",
+          "type": "hidden"
+        },
+        {
+          "name": "funciones[]",
+          "type": "select-multiple",
+          "required": true,
+          "options": 39
+        },
+        {
+          "name": "cmd_submit",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "guardar-funciones": "sin respuesta: no ejecutado por regla"
+  }
+}

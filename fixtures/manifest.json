@@ -1,0 +1,1140 @@
+{
+  "issue": 145,
+  "capture_date": "2026-11-23",
+  "status": "partial",
+  "routes": [
+    {
+      "route": "GET /busqueda-empleo.php",
+      "evidence": "live_response",
+      "sample": "busqueda-empleo.json",
+      "command": "buscar-empleo",
+      "handler": "filters",
+      "output": "outputs/buscar-empleo.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /ofertas-trabajo/",
+      "evidence": "live_response",
+      "sample": "ofertas-trabajo.json",
+      "command": "buscar-ofertas",
+      "handler": "search",
+      "output": "outputs/buscar-ofertas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /ofertas-trabajo/{technology}",
+      "evidence": "live_response",
+      "sample": "technology.json",
+      "command": "ofertas-por-tecnologia",
+      "handler": "technology",
+      "output": "outputs/ofertas-por-tecnologia.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /{offer}/{technologies}/rf-{reference}",
+      "evidence": "live_response",
+      "sample": "offer.json",
+      "command": "ver-oferta",
+      "handler": "offer",
+      "output": "outputs/ver-oferta.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/segui.php",
+      "evidence": "live_response",
+      "sample": "segui.json",
+      "command": "mis-candidaturas",
+      "handler": "applications",
+      "output": "outputs/mis-candidaturas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/seguimiento.php",
+      "evidence": "live_response",
+      "sample": "seguimiento.json",
+      "command": "informacion-del-proceso",
+      "handler": "application",
+      "output": "outputs/informacion-del-proceso.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/leeroff5.php",
+      "evidence": "live_response",
+      "sample": "leeroff5.json",
+      "command": "ver-oferta-inscrita",
+      "handler": "read",
+      "query_keys": [
+        "refer",
+        "carpeta",
+        "estado",
+        "pagina",
+        "ordenar",
+        "fav"
+      ],
+      "output": "outputs/ver-oferta-inscrita.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/mensajesp.php",
+      "evidence": "live_response",
+      "sample": "mensajesp.json",
+      "command": "mensajes-con-empresas",
+      "handler": "inbox",
+      "output": "outputs/mensajes-con-empresas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/curriculum.php",
+      "evidence": "live_response",
+      "sample": "curriculum.json",
+      "command": "mis-cvs",
+      "handler": "profile",
+      "output": "outputs/mis-cvs.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/curriculum.php",
+      "evidence": "live_form_only",
+      "sample": "curriculum.json",
+      "command": "guardar-cv",
+      "handler": "preview",
+      "output": "outputs/guardar-cv.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /responder-kq.php",
+      "evidence": "live_response",
+      "sample": "responder-kq.json",
+      "command": "ver-cuestionario",
+      "handler": "screening-read",
+      "output": "outputs/ver-cuestionario.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /responder-kq.php",
+      "evidence": "live_form_only",
+      "sample": "responder-kq.json",
+      "command": "responder-cuestionario",
+      "handler": "screening",
+      "output": "outputs/responder-cuestionario.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_cursos.php",
+      "evidence": "live_response",
+      "sample": "modal_cursos.json",
+      "command": "ver-cursos",
+      "handler": "editor",
+      "output": "outputs/ver-cursos.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_cursos.php",
+      "evidence": "live_form_only",
+      "sample": "modal_cursos.json",
+      "command": "anadir-cursos",
+      "handler": "editor-preview",
+      "output": "outputs/anadir-cursos.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_cvtxt.php",
+      "evidence": "live_response",
+      "sample": "modal_cvtxt.json",
+      "command": "ver-cv-en-texto",
+      "handler": "editor",
+      "output": "outputs/ver-cv-en-texto.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_cvtxt.php",
+      "evidence": "live_form_only",
+      "sample": "modal_cvtxt.json",
+      "command": "guardar-cv-en-texto",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-cv-en-texto.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_datos_personales.php",
+      "evidence": "live_response",
+      "sample": "modal_datos_personales.json",
+      "command": "ver-datos-personales",
+      "handler": "editor",
+      "output": "outputs/ver-datos-personales.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_datos_personales.php",
+      "evidence": "live_form_only",
+      "sample": "modal_datos_personales.json",
+      "command": "guardar-datos-personales",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-datos-personales.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_estudios.php",
+      "evidence": "live_response",
+      "sample": "modal_estudios.json",
+      "command": "ver-estudios",
+      "handler": "editor",
+      "output": "outputs/ver-estudios.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_estudios.php",
+      "evidence": "live_form_only",
+      "sample": "modal_estudios.json",
+      "command": "guardar-estudios",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-estudios.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_experiencia.php",
+      "evidence": "live_response",
+      "sample": "modal_experiencia.json",
+      "command": "ver-experiencia",
+      "handler": "editor",
+      "output": "outputs/ver-experiencia.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_experiencia.php",
+      "evidence": "live_form_only",
+      "sample": "modal_experiencia.json",
+      "command": "guardar-experiencia",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-experiencia.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_funciones.php",
+      "evidence": "live_response",
+      "sample": "modal_funciones.json",
+      "command": "ver-funciones",
+      "handler": "editor",
+      "output": "outputs/ver-funciones.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_funciones.php",
+      "evidence": "live_form_only",
+      "sample": "modal_funciones.json",
+      "command": "guardar-funciones",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-funciones.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_identidad.php",
+      "evidence": "live_response",
+      "sample": "modal_identidad.json",
+      "command": "ver-identidad",
+      "handler": "editor",
+      "output": "outputs/ver-identidad.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_identidad.php",
+      "evidence": "live_form_only",
+      "sample": "modal_identidad.json",
+      "command": "guardar-identidad",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-identidad.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_idiomas.php",
+      "evidence": "live_response",
+      "sample": "modal_idiomas.json",
+      "command": "ver-idiomas",
+      "handler": "editor",
+      "output": "outputs/ver-idiomas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_idiomas.php",
+      "evidence": "live_form_only",
+      "sample": "modal_idiomas.json",
+      "command": "guardar-idiomas",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-idiomas.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_otras_especificaciones.php",
+      "evidence": "live_response",
+      "sample": "modal_otras_especificaciones.json",
+      "command": "ver-otras-especificaciones",
+      "handler": "editor",
+      "output": "outputs/ver-otras-especificaciones.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_otras_especificaciones.php",
+      "evidence": "live_form_only",
+      "sample": "modal_otras_especificaciones.json",
+      "command": "guardar-otras-especificaciones",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-otras-especificaciones.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_referencias.php",
+      "evidence": "live_response",
+      "sample": "modal_referencias.json",
+      "command": "ver-referencias",
+      "handler": "editor",
+      "output": "outputs/ver-referencias.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_referencias.php",
+      "evidence": "live_form_only",
+      "sample": "modal_referencias.json",
+      "command": "anadir-referencias",
+      "handler": "editor-preview",
+      "output": "outputs/anadir-referencias.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax_controller/modal_tecnologias.php",
+      "evidence": "live_response",
+      "sample": "modal_tecnologias.json",
+      "command": "ver-tecnologias",
+      "handler": "editor",
+      "output": "outputs/ver-tecnologias.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/ajax_controller/modal_tecnologias.php",
+      "evidence": "live_form_only",
+      "sample": "modal_tecnologias.json",
+      "command": "guardar-tecnologias",
+      "handler": "editor-preview",
+      "output": "outputs/guardar-tecnologias.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /validacion_enviar.php",
+      "evidence": "live_redirect",
+      "sample": "validacion_enviar.json",
+      "command": "validar-inscripcion",
+      "handler": "registration-preview",
+      "output": "outputs/validar-inscripcion.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /enviar.php",
+      "evidence": "live_response_metadata",
+      "sample": "enviar-get.json",
+      "command": "abrir-inscripcion",
+      "handler": "registration-view",
+      "output": "outputs/abrir-inscripcion.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /enviar.php",
+      "evidence": "historical_only",
+      "sample": "enviar.json",
+      "command": "apply",
+      "handler": "apply",
+      "output": "outputs/apply.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /_ajax/select_ajax.php",
+      "evidence": "live_response",
+      "sample": "select_ajax.json",
+      "command": "opciones-cv",
+      "handler": "catalog",
+      "output": "outputs/opciones-cv.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/candidat.php",
+      "evidence": "live_loaded_document",
+      "sample": "mi-cuenta.json",
+      "command": "mi-cuenta",
+      "handler": "read",
+      "query_keys": [
+        "lang"
+      ],
+      "output": "outputs/mi-cuenta.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/candidat.php",
+      "evidence": "live_form_only",
+      "sample": "crear-cv.json",
+      "command": "crear-cv",
+      "handler": "preview",
+      "output": "outputs/crear-cv.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/historico_candidaturas_listado.php",
+      "evidence": "live_response",
+      "sample": "historial-de-candidaturas.json",
+      "command": "historial-de-candidaturas",
+      "handler": "read",
+      "query_keys": [
+        "pagina",
+        "lang"
+      ],
+      "output": "outputs/historial-de-candidaturas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/verenvios.php",
+      "evidence": "live_response",
+      "sample": "candidaturas-espontaneas.json",
+      "command": "candidaturas-espontaneas",
+      "handler": "read",
+      "query_keys": [
+        "pagina",
+        "lang"
+      ],
+      "output": "outputs/candidaturas-espontaneas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/quien_me_ve.php",
+      "evidence": "live_response",
+      "sample": "quien-ve-mi-cv.json",
+      "command": "quien-ve-mi-cv",
+      "handler": "read",
+      "output": "outputs/quien-ve-mi-cv.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/alertas.php",
+      "evidence": "live_response",
+      "sample": "mis-alertas.json",
+      "command": "mis-alertas",
+      "handler": "read",
+      "output": "outputs/mis-alertas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/favoritos_buscador.php",
+      "evidence": "live_response",
+      "sample": "mis-ofertas-favoritas.json",
+      "command": "mis-ofertas-favoritas",
+      "handler": "read",
+      "output": "outputs/mis-ofertas-favoritas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/seleccion_ofertas.php",
+      "evidence": "live_response",
+      "sample": "ofertas-recomendadas.json",
+      "command": "ofertas-recomendadas",
+      "handler": "read",
+      "query_keys": [
+        "pagina",
+        "lang"
+      ],
+      "output": "outputs/ofertas-recomendadas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/recomendaciones.php",
+      "evidence": "live_response",
+      "sample": "mis-recomendaciones.json",
+      "command": "mis-recomendaciones",
+      "handler": "read",
+      "query_keys": [
+        "idversion_curri",
+        "tipo_recomendacion",
+        "tipo"
+      ],
+      "output": "outputs/mis-recomendaciones.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/notificaciones.php",
+      "evidence": "live_response",
+      "sample": "mis-notificaciones.json",
+      "command": "mis-notificaciones",
+      "handler": "read",
+      "output": "outputs/mis-notificaciones.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/conf_perfil_publico.php",
+      "evidence": "live_response",
+      "sample": "perfil-publico.json",
+      "command": "perfil-publico",
+      "handler": "read",
+      "output": "outputs/perfil-publico.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/formacion_ts.php",
+      "evidence": "live_response",
+      "sample": "formacion-it.json",
+      "command": "formacion-it",
+      "handler": "read",
+      "output": "outputs/formacion-it.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/encuesta.php",
+      "evidence": "live_response",
+      "sample": "opinion-de-usuarios.json",
+      "command": "opinion-de-usuarios",
+      "handler": "read",
+      "output": "outputs/opinion-de-usuarios.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/configuracion.php",
+      "evidence": "live_response",
+      "sample": "configuracion.json",
+      "command": "configuracion",
+      "handler": "read",
+      "output": "outputs/configuracion.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/carta_de_presentacion.php",
+      "evidence": "live_response",
+      "sample": "cartas-de-presentacion.json",
+      "command": "cartas-de-presentacion",
+      "handler": "read",
+      "output": "outputs/cartas-de-presentacion.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/parseado-datos-linkedin.php",
+      "evidence": "native_link_only",
+      "sample": "importar-datos-de-linkedin.json",
+      "command": "importar-datos-de-linkedin",
+      "handler": "blocked",
+      "output": "outputs/importar-datos-de-linkedin.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /sessionabandon.php",
+      "evidence": "native_link_only",
+      "sample": "cerrar-sesion.json",
+      "command": "cerrar-sesion",
+      "handler": "blocked",
+      "output": "outputs/cerrar-sesion.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /buscar-trabajo/encontrar-trabajo.php",
+      "evidence": "live_response",
+      "sample": "encontrar-trabajo.json",
+      "command": "encontrar-trabajo",
+      "handler": "read",
+      "output": "outputs/encontrar-trabajo.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /trabajo-provincias.php",
+      "evidence": "live_response",
+      "sample": "empleo-por-provincias.json",
+      "command": "empleo-por-provincias",
+      "handler": "read",
+      "output": "outputs/empleo-por-provincias.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/enviocv.php",
+      "command": "enviar-cv-espontaneo",
+      "handler": "blocked",
+      "evidence": "native_link_only",
+      "sample": "enviar-cv-espontaneo.json",
+      "output": "outputs/enviar-cv-espontaneo.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/auth_2fa.php",
+      "command": "verificacion-en-dos-pasos",
+      "handler": "blocked",
+      "evidence": "native_link_only",
+      "sample": "verificacion-en-dos-pasos.json",
+      "output": "outputs/verificacion-en-dos-pasos.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/exportacion-datos-xml.php",
+      "command": "descargar-datos",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "descargar-datos.json",
+      "output": "outputs/descargar-datos.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/bajas.php",
+      "command": "cerrar-cuenta",
+      "handler": "blocked",
+      "evidence": "native_link_only",
+      "sample": "cerrar-cuenta.json",
+      "output": "outputs/cerrar-cuenta.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/bajas_pausa.php",
+      "command": "pausar-cuenta",
+      "handler": "blocked",
+      "evidence": "native_link_only",
+      "sample": "pausar-cuenta.json",
+      "output": "outputs/pausar-cuenta.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/cambemail.php",
+      "command": "cambiar-correo",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "cambiar-correo.json",
+      "output": "outputs/cambiar-correo.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/cambpas.php",
+      "command": "cambiar-contrasena",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "cambiar-contrasena.json",
+      "output": "outputs/cambiar-contrasena.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/imper.php",
+      "command": "permisos-de-impresion",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "permisos-de-impresion.json",
+      "output": "outputs/permisos-de-impresion.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/newsletter.php",
+      "command": "boletin-y-avisos",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "boletin-y-avisos.json",
+      "output": "outputs/boletin-y-avisos.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/alertas.php",
+      "command": "guardar-alertas",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "guardar-alertas.json",
+      "output": "outputs/guardar-alertas.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/verenvios.php",
+      "command": "gestionar-candidaturas-espontaneas",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "gestionar-candidaturas-espontaneas.json",
+      "output": "outputs/gestionar-candidaturas-espontaneas.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/segui.php",
+      "command": "mover-candidaturas",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "mover-candidaturas.json",
+      "output": "outputs/mover-candidaturas.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/carta_de_presentacion.php",
+      "command": "guardar-carta-de-presentacion",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "guardar-carta-de-presentacion.json",
+      "output": "outputs/guardar-carta-de-presentacion.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/conf_perfil_publico.php",
+      "command": "guardar-perfil-publico",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "guardar-perfil-publico.json",
+      "output": "outputs/guardar-perfil-publico.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/encuesta.php",
+      "command": "enviar-opinion",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "enviar-opinion.json",
+      "output": "outputs/enviar-opinion.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/cambemail.php",
+      "command": "guardar-correo",
+      "handler": "blocked",
+      "evidence": "live_form_only",
+      "sample": "guardar-correo.json",
+      "output": "outputs/guardar-correo.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/cambpas.php",
+      "command": "guardar-contrasena",
+      "handler": "blocked",
+      "evidence": "live_form_only",
+      "sample": "guardar-contrasena.json",
+      "output": "outputs/guardar-contrasena.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/imper.php",
+      "command": "guardar-permisos-de-impresion",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "guardar-permisos-de-impresion.json",
+      "output": "outputs/guardar-permisos-de-impresion.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /profesionales/newsletter.php",
+      "command": "guardar-boletin-y-avisos",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "guardar-boletin-y-avisos.json",
+      "output": "outputs/guardar-boletin-y-avisos.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/notificaciones.php?cmd=leido_todo",
+      "command": "marcar-notificaciones-leidas",
+      "handler": "blocked",
+      "evidence": "native_link_only",
+      "sample": "marcar-notificaciones-leidas.json",
+      "output": "outputs/marcar-notificaciones-leidas.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/segui.php?accion=cmd_marcar",
+      "command": "marcar-candidatura",
+      "handler": "blocked",
+      "evidence": "native_link_only",
+      "sample": "marcar-candidatura.json",
+      "query_keys": [
+        "refer"
+      ],
+      "output": "outputs/marcar-candidatura.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/segui.php?reenviar=1",
+      "command": "reenviar-candidatura",
+      "handler": "blocked",
+      "evidence": "native_link_only",
+      "sample": "reenviar-candidatura.json",
+      "query_keys": [
+        "refer"
+      ],
+      "output": "outputs/reenviar-candidatura.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/segui.php?accion=cmd_cargar_carta",
+      "command": "cargar-carta-de-candidatura",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "cargar-carta-de-candidatura.json",
+      "query_keys": [
+        "refer"
+      ],
+      "output": "outputs/cargar-carta-de-candidatura.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales/segui.php?accion=cmd_cargar_comentario",
+      "command": "cargar-comentario-de-candidatura",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "cargar-comentario-de-candidatura.json",
+      "query_keys": [
+        "refer"
+      ],
+      "output": "outputs/cargar-comentario-de-candidatura.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /enviar-amigo.php",
+      "command": "enviar-oferta-a-un-amigo",
+      "handler": "offer-preview",
+      "evidence": "live_form_only",
+      "sample": "enviar-oferta-a-un-amigo.json",
+      "output": "outputs/enviar-oferta-a-un-amigo.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "POST /{offer}/{technologies}/rf-{reference}",
+      "command": "enviar-oferta-mas-tarde",
+      "handler": "offer-preview",
+      "evidence": "live_form_only",
+      "sample": "enviar-oferta-mas-tarde.json",
+      "output": "outputs/enviar-oferta-mas-tarde.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /profesionales/ajax/ajax_mensajesp.php",
+      "command": "gestionar-mensaje",
+      "handler": "blocked",
+      "evidence": "native_script_only",
+      "sample": "gestionar-mensaje.json",
+      "query_keys": [
+        "accion",
+        "id"
+      ],
+      "output": "outputs/gestionar-mensaje.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /",
+      "command": "portada",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "portada.json",
+      "output": "outputs/portada.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /ultimas-ofertas-de-empleo.php",
+      "command": "ultimas-ofertas",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "ultimas-ofertas.json",
+      "output": "outputs/ultimas-ofertas.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /trabajo-provincia-madrid.php",
+      "command": "trabajo-en-madrid",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "trabajo-en-madrid.json",
+      "output": "outputs/trabajo-en-madrid.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /trabajo-provincia-barcelona.php",
+      "command": "trabajo-en-barcelona",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "trabajo-en-barcelona.json",
+      "output": "outputs/trabajo-en-barcelona.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /trabajo-funciones-profesionales.php",
+      "command": "trabajo-por-funcion",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "trabajo-por-funcion.json",
+      "output": "outputs/trabajo-por-funcion.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /profesionales-ia.php",
+      "command": "empleo-en-inteligencia-artificial",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "empleo-en-inteligencia-artificial.json",
+      "output": "outputs/empleo-en-inteligencia-artificial.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /ayuda.php",
+      "command": "ayuda",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "ayuda.json",
+      "query_keys": [
+        "lang"
+      ],
+      "output": "outputs/ayuda.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /buscar-trabajo/encuentra-ofertas-empleo.php",
+      "command": "encuentra-ofertas-de-empleo",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "encuentra-ofertas-de-empleo.json",
+      "output": "outputs/encuentra-ofertas-de-empleo.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /buscar-trabajo/gestion-curriculum.php",
+      "command": "gestion-del-curriculum",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "gestion-del-curriculum.json",
+      "output": "outputs/gestion-del-curriculum.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /buscar-trabajo/empleo-movil.php",
+      "command": "empleo-en-el-movil",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "empleo-en-el-movil.json",
+      "output": "outputs/empleo-en-el-movil.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /buscar-trabajo/alertas-empleo-comunicaciones.php",
+      "command": "alertas-de-empleo-y-comunicaciones",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "alertas-de-empleo-y-comunicaciones.json",
+      "output": "outputs/alertas-de-empleo-y-comunicaciones.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /buscar-trabajo/empleo-redes-sociales.php",
+      "command": "empleo-en-redes-sociales",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "empleo-en-redes-sociales.json",
+      "output": "outputs/empleo-en-redes-sociales.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /buscar-trabajo/acciones-visibilidad.php",
+      "command": "acciones-de-visibilidad",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "acciones-de-visibilidad.json",
+      "output": "outputs/acciones-de-visibilidad.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /{company}/re-{id}",
+      "command": "ver-empresa",
+      "handler": "company",
+      "evidence": "live_response",
+      "sample": "ver-empresa.json",
+      "output": "outputs/ver-empresa.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /cursos_formacion_ts.php",
+      "command": "ver-curso-de-formacion",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "ver-curso-de-formacion.json",
+      "query_keys": [
+        "id",
+        "tpa"
+      ],
+      "output": "outputs/ver-curso-de-formacion.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "command": "buscar-en-ayuda",
+      "handler": "help-search",
+      "route": "POST /ayuda.php",
+      "sample": "buscar-en-ayuda.json",
+      "evidence": "live_response",
+      "classification": "read",
+      "output": "outputs/buscar-en-ayuda.json",
+      "live_command": "verified"
+    },
+    {
+      "route": "POST /profesionales/exportacion-datos-xml.php",
+      "command": "solicitar-copia-de-datos",
+      "handler": "preview",
+      "evidence": "live_form_only",
+      "sample": "solicitar-copia-de-datos.json",
+      "output": "outputs/solicitar-copia-de-datos.json",
+      "classification": "write_not_run",
+      "response": "sin respuesta: no ejecutado por regla"
+    },
+    {
+      "route": "GET /politicaymarco.php",
+      "command": "normas-y-privacidad",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "normas-y-privacidad.json",
+      "output": "outputs/normas-y-privacidad.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /sitemap.php",
+      "command": "mapa-del-sitio",
+      "handler": "read",
+      "evidence": "live_response",
+      "sample": "mapa-del-sitio.json",
+      "output": "outputs/mapa-del-sitio.json",
+      "classification": "read",
+      "live_command": "verified"
+    },
+    {
+      "route": "GET /demanda-trabajo-informatica.php",
+      "command": "acceso-candidatos",
+      "handler": "read",
+      "evidence": "challenge_only",
+      "sample": "acceso-candidatos.json",
+      "output": "outputs/acceso-candidatos.json",
+      "classification": "read",
+      "live_command": "pending"
+    },
+    {
+      "route": "GET /newcand.php",
+      "command": "alta-de-candidatos",
+      "handler": "read",
+      "evidence": "challenge_only",
+      "sample": "alta-de-candidatos.json",
+      "output": "outputs/alta-de-candidatos.json",
+      "classification": "read",
+      "live_command": "pending"
+    }
+  ],
+  "verification": "live-checks.json",
+  "acceptance": "acceptance-2026-11-24.json",
+  "bundles": [
+    {
+      "url": "https://www.tecnoempleo.com/assets5/js/core.min.js?020",
+      "sha256": "18679372c5a07e2b077948988f3e26a5f5dbf916aafed0aa14588154c536abf1",
+      "literals": [
+        "ajax-url",
+        "ajax-url-self-populate"
+      ],
+      "why": "readDocument reads the data-ajax-* select attributes this script drives"
+    },
+    {
+      "url": "https://www.tecnoempleo.com/",
+      "sha256": null,
+      "literals": [
+        "/ayuda.php",
+        "/buscar-trabajo/encontrar-trabajo.php",
+        "/busqueda-empleo.php",
+        "/demanda-trabajo-informatica.php",
+        "/newcand.php",
+        "/ofertas-trabajo/",
+        "/politicaymarco.php",
+        "/profesionales-ia.php",
+        "/sitemap.php",
+        "/trabajo-funciones-profesionales.php",
+        "/trabajo-provincias.php",
+        "/ultimas-ofertas-de-empleo.php"
+      ],
+      "why": "public home (changes daily, so no hash): the catalogued public routes it links, captured 28/11"
+    }
+  ]
+}

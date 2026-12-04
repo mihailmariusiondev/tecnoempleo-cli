@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/buscar-trabajo/encontrar-trabajo.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": []
+  },
+  "error": null
+}

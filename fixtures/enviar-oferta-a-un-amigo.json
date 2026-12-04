@@ -1,0 +1,18 @@
+{
+  "capture": "live_native_form",
+  "forms": [
+    {
+      "method": "POST",
+      "path": "/enviar-amigo.php",
+      "fields": [
+        "refer",
+        ""
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "enviar-oferta-a-un-amigo": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

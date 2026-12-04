@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/conf_perfil_publico.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/conf_perfil_publico.php",
+        "fields": [
+          {
+            "name": "activar_perfil",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "descripcion",
+            "type": "textarea",
+            "label": "",
+            "required": false,
+            "maximum": 200
+          },
+          {
+            "name": "contactar_perfil_publico",
+            "type": "checkbox",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

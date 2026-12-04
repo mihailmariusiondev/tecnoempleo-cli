@@ -1,0 +1,45 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/exportacion-datos-xml.php",
+    "field_names": [
+      "action"
+    ],
+    "formularios_observados": [
+      {
+        "path": "/profesionales/exportacion-datos-xml.php",
+        "method": "POST",
+        "fields": [
+          {
+            "name": "action",
+            "type": "hidden"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "solicitar-copia-de-datos.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/exportacion-datos-xml.php",
+        "method": "POST",
+        "fields": [
+          [
+            "action",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

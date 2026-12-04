@@ -1,0 +1,34 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/conf_perfil_publico.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/conf_perfil_publico.php",
+      "fields": [
+        {
+          "name": "activar_perfil",
+          "type": "hidden"
+        },
+        {
+          "name": "descripcion",
+          "type": "textarea"
+        },
+        {
+          "name": "contactar_perfil_publico",
+          "type": "checkbox"
+        },
+        {
+          "name": "guardar_perfil_publico",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "guardar-perfil-publico": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

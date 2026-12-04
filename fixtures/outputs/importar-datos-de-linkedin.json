@@ -1,0 +1,21 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "GET",
+    "path": "/profesionales/parseado-datos-linkedin.php"
+  },
+  "evidencia": "importar-datos-de-linkedin.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "path": "/profesionales/parseado-datos-linkedin.php",
+      "method": "GET",
+      "dry_run": true,
+      "transmitted": false
+    },
+    "error": null
+  }
+}

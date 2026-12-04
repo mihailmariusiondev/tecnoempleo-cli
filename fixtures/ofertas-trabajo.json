@@ -1,0 +1,51 @@
+{
+  "capture": "live_owner_cli_responses",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/ofertas-trabajo/",
+  "tests": [
+    {
+      "invocation": "search",
+      "http": 200,
+      "items_returned": 25,
+      "next": {
+        "path": "/ofertas-trabajo/",
+        "query_keys": [
+          "te",
+          "pagina"
+        ]
+      }
+    },
+    {
+      "invocation": "search-page2",
+      "http": 200,
+      "items_returned": 25,
+      "next": {
+        "path": "/ofertas-trabajo/",
+        "query_keys": [
+          "te",
+          "pagina"
+        ]
+      }
+    },
+    {
+      "invocation": "search-filtered",
+      "http": 200,
+      "items_returned": 0,
+      "next": null
+    },
+    {
+      "invocation": "search-remote",
+      "http": 200,
+      "items_returned": 25,
+      "next": {
+        "path": "/ofertas-trabajo/",
+        "query_keys": [
+          "en_remoto",
+          "te",
+          "pagina"
+        ]
+      }
+    }
+  ]
+}

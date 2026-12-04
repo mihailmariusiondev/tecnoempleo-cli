@@ -1,0 +1,21 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/segui.php",
+  "query_keys": [],
+  "http": 200,
+  "account_navigation": true,
+  "available_status_text": [
+    "En proceso",
+    "Pendiente de leer",
+    "Descartado",
+    "CV enviado"
+  ],
+  "follow_up_link": {
+    "path": "/profesionales/seguimiento.php",
+    "query_keys": [
+      "referencia"
+    ]
+  }
+}

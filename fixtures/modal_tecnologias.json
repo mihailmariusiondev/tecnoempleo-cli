@@ -1,0 +1,65 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/ajax_controller/modal_tecnologias.php",
+  "query_keys": [
+    "idversion_curri",
+    "idtecno",
+    "cmd_accion"
+  ],
+  "http": 200,
+  "account_navigation": false,
+  "forms": [
+    {
+      "id": "form_tecno",
+      "method": "POST",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/profesionales/ajax_controller/modal_tecnologias.php",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "idversion_curri",
+          "type": "hidden"
+        },
+        {
+          "name": "idtecno",
+          "type": "hidden"
+        },
+        {
+          "name": "tecno",
+          "type": "text",
+          "required": true,
+          "maximum": 45
+        },
+        {
+          "name": "nivel",
+          "type": "select-one",
+          "options": 4
+        },
+        {
+          "name": "experiencia",
+          "type": "select-one",
+          "options": 12
+        },
+        {
+          "name": "futiliza",
+          "type": "select-one",
+          "options": 8
+        },
+        {
+          "name": "donde",
+          "type": "textarea",
+          "maximum": 250
+        },
+        {
+          "name": "cmd_modif",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "guardar-tecnologias": "sin respuesta: no ejecutado por regla"
+  }
+}

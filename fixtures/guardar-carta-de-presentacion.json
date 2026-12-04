@@ -1,0 +1,34 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/carta_de_presentacion.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/carta_de_presentacion.php",
+      "fields": [
+        {
+          "name": "id_carta",
+          "type": "hidden"
+        },
+        {
+          "name": "titulo",
+          "type": "text"
+        },
+        {
+          "name": "contenido",
+          "type": "textarea"
+        },
+        {
+          "name": "cmd_anadir",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "guardar-carta-de-presentacion": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

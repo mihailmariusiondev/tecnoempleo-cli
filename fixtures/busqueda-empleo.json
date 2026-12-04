@@ -1,0 +1,73 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/busqueda-empleo.php",
+  "query_keys": [],
+  "http": 200,
+  "account_navigation": true,
+  "forms": [
+    {
+      "id": null,
+      "method": "GET",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/ofertas-trabajo/",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        },
+        {
+          "name": "",
+          "type": "submit"
+        }
+      ]
+    },
+    {
+      "id": "pre",
+      "method": "GET",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/ofertas-trabajo/",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        },
+        {
+          "name": "pr",
+          "type": "select-one",
+          "options": 53
+        },
+        {
+          "name": "",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "visible_facet_groups": {
+    "pr": 44,
+    "en_remoto": 4,
+    "cp": 6,
+    "es": 39,
+    "forma_minima": 15,
+    "ex": 8,
+    "co": 5,
+    "du": 6
+  },
+  "quick_filters": [
+    {
+      "name": "ult_24h",
+      "value": "1",
+      "label": "Hoy"
+    },
+    {
+      "name": "urg",
+      "value": "1",
+      "label": "Urgentes"
+    }
+  ],
+  "province_options": 53
+}

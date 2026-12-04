@@ -1,0 +1,73 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/responder-kq.php",
+  "query_keys": [
+    "TK",
+    "utm_source",
+    "utm_medium",
+    "utm_content"
+  ],
+  "http": 200,
+  "account_navigation": true,
+  "forms": [
+    {
+      "id": null,
+      "method": "GET",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/ofertas-trabajo/",
+      "query_keys": [],
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        },
+        {
+          "name": "",
+          "type": "submit"
+        }
+      ]
+    },
+    {
+      "id": null,
+      "method": "POST",
+      "encoding": "application/x-www-form-urlencoded",
+      "path": "/responder-kq.php",
+      "query_keys": [
+        "refer",
+        "TK"
+      ],
+      "fields": [
+        {
+          "name": "respuestas_kq_despues{question_id}",
+          "type": "radio"
+        },
+        {
+          "name": "respuestas_kq_despues{question_id}",
+          "type": "radio"
+        },
+        {
+          "name": "respuestas_kq_despues{question_id}",
+          "type": "radio"
+        },
+        {
+          "name": "respuestas_kq_despues{question_id}",
+          "type": "radio"
+        },
+        {
+          "name": "respuestas_kq_despues{question_id}",
+          "type": "textarea",
+          "maximum": 4000
+        },
+        {
+          "name": "enviar_despues",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "responder-cuestionario": "sin respuesta: no ejecutado por regla"
+  }
+}

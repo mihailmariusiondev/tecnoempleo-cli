@@ -1,0 +1,34 @@
+{
+  "capture": "live_owner_response_metadata",
+  "date": "2026-11-23",
+  "path": "/enviar.php",
+  "method": "GET",
+  "query_keys": [
+    "nue_fin",
+    "refer",
+    "TK"
+  ],
+  "observations": [
+    {
+      "http": 200,
+      "response_title": "Enviar CV a la oferta [offer title]"
+    },
+    {
+      "http": 302,
+      "location": {
+        "path": "enviar.php",
+        "query_keys": [
+          "refer",
+          "insercion",
+          "TK"
+        ]
+      },
+      "insercion": "repetida"
+    }
+  ],
+  "registration_can_write_on_get": true,
+  "escrituras_no_ejecutadas": {
+    "abrir-inscripcion": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

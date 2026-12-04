@@ -1,0 +1,15 @@
+{
+  "capture": "native_link_only",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/profesionales/segui.php?accion=cmd_marcar",
+  "observed_on": "/profesionales/segui.php",
+  "query_keys": [
+    "accion",
+    "refer"
+  ],
+  "escrituras_no_ejecutadas": {
+    "marcar-candidatura": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

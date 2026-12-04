@@ -1,0 +1,21 @@
+{
+  "capture": "live_native_form",
+  "forms": [
+    {
+      "method": "POST",
+      "path": "/{offer}/{technologies}/rf-{reference}",
+      "fields": [
+        "email_oferta",
+        "",
+        "num_wa",
+        "accion",
+        "btn_wa"
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "enviar-oferta-mas-tarde": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

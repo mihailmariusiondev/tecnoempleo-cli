@@ -1,0 +1,124 @@
+{
+  "capture": "live_chrome_document",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/profesionales/conf_perfil_publico.php",
+  "http": 200,
+  "authenticated": true,
+  "forms": [
+    {
+      "method": "GET",
+      "path": "/ofertas-trabajo/",
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/profesionales/conf_perfil_publico.php",
+      "fields": [
+        {
+          "name": "activar_perfil",
+          "type": "hidden"
+        },
+        {
+          "name": "descripcion",
+          "type": "textarea"
+        },
+        {
+          "name": "contactar_perfil_publico",
+          "type": "checkbox"
+        },
+        {
+          "name": "guardar_perfil_publico",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "path": "/profesionales/alertas.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/candidat.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/carta_de_presentacion.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/conf_perfil_publico.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/conf_perfil_publico.php",
+      "query_keys": [
+        "lang"
+      ]
+    },
+    {
+      "path": "/profesionales/configuracion.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/curriculum.php",
+      "query_keys": [
+        "idversion_curri"
+      ]
+    },
+    {
+      "path": "/profesionales/encuesta.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/favoritos_buscador.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/formacion_ts.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/historico_candidaturas_listado.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/mensajesp.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/notificaciones.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/quien_me_ve.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/recomendaciones.php",
+      "query_keys": [
+        "idversion_curri",
+        "tipo_recomendacion",
+        "tipo"
+      ]
+    },
+    {
+      "path": "/profesionales/segui.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/seleccion_ofertas.php",
+      "query_keys": []
+    },
+    {
+      "path": "/profesionales/verenvios.php",
+      "query_keys": []
+    }
+  ]
+}

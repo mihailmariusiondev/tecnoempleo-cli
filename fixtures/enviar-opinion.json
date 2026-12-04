@@ -1,0 +1,26 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/encuesta.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/encuesta.php",
+      "fields": [
+        {
+          "name": "valoracion_abierta",
+          "type": "textarea"
+        },
+        {
+          "name": "enviar_encuesta",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "enviar-opinion": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

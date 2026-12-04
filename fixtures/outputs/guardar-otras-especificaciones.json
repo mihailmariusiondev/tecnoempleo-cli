@@ -1,0 +1,169 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/ajax_controller/modal_otras_especificaciones.php",
+    "query_keys": [
+      "idversion_curri"
+    ],
+    "field_names": [
+      "idversion_curri",
+      "cmd_modif",
+      "salario",
+      "tipo_contrato",
+      "contra",
+      "carnet",
+      "auto",
+      "teletrabajo",
+      "dispviaje",
+      "dispcasa",
+      "freelance",
+      "garantia_juvenil",
+      "discapacidad"
+    ],
+    "formularios_observados": [
+      {
+        "id": "form_otros_datos",
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/ajax_controller/modal_otras_especificaciones.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "cmd_modif",
+            "type": "hidden"
+          },
+          {
+            "name": "salario",
+            "type": "select-one",
+            "options": 91
+          },
+          {
+            "name": "tipo_contrato",
+            "type": "select-one",
+            "options": 6
+          },
+          {
+            "name": "contra",
+            "type": "select-one",
+            "options": 7
+          },
+          {
+            "name": "carnet",
+            "type": "select-one",
+            "options": 6
+          },
+          {
+            "name": "auto",
+            "type": "select-one",
+            "options": 6
+          },
+          {
+            "name": "teletrabajo",
+            "type": "select-one",
+            "options": 3
+          },
+          {
+            "name": "dispviaje",
+            "type": "checkbox"
+          },
+          {
+            "name": "dispcasa",
+            "type": "checkbox"
+          },
+          {
+            "name": "freelance",
+            "type": "checkbox"
+          },
+          {
+            "name": "garantia_juvenil",
+            "type": "checkbox"
+          },
+          {
+            "name": "discapacidad",
+            "type": "range"
+          },
+          {
+            "name": "cmd_modif",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "modal_otras_especificaciones.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/ajax_controller/modal_otras_especificaciones.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "cmd_modif",
+            "[redactado]"
+          ],
+          [
+            "salario",
+            "[redactado]"
+          ],
+          [
+            "tipo_contrato",
+            "[redactado]"
+          ],
+          [
+            "contra",
+            "[redactado]"
+          ],
+          [
+            "carnet",
+            "[redactado]"
+          ],
+          [
+            "auto",
+            "[redactado]"
+          ],
+          [
+            "teletrabajo",
+            "[redactado]"
+          ],
+          [
+            "dispviaje",
+            "[redactado]"
+          ],
+          [
+            "dispcasa",
+            "[redactado]"
+          ],
+          [
+            "freelance",
+            "[redactado]"
+          ],
+          [
+            "garantia_juvenil",
+            "[redactado]"
+          ],
+          [
+            "discapacidad",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

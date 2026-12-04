@@ -1,0 +1,38 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/newsletter.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/newsletter.php",
+      "fields": [
+        {
+          "name": "newsletter",
+          "type": "radio"
+        },
+        {
+          "name": "newsletter",
+          "type": "radio"
+        },
+        {
+          "name": "agente",
+          "type": "radio"
+        },
+        {
+          "name": "agente",
+          "type": "radio"
+        },
+        {
+          "name": "boton",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "guardar-boletin-y-avisos": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

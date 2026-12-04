@@ -1,0 +1,28 @@
+{
+  "capture": "live_native_form",
+  "source": "/profesionales/cambpas.php",
+  "forms": [
+    {
+      "path": "/profesionales/cambpas.php",
+      "method": "POST",
+      "fields": [
+        {
+          "name": "nuepass",
+          "type": "password"
+        },
+        {
+          "name": "repetpass",
+          "type": "password"
+        },
+        {
+          "name": "boton",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "guardar-contrasena": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

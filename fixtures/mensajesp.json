@@ -1,0 +1,13 @@
+{
+  "capture": "live_owner_response",
+  "date": "2026-11-23",
+  "method": "GET",
+  "path": "/profesionales/mensajesp.php",
+  "query_keys": [],
+  "http": 200,
+  "account_navigation": true,
+  "headings": [
+    "Mensajes con empresas"
+  ],
+  "empty": true
+}

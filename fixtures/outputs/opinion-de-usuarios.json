@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/encuesta.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/encuesta.php",
+        "fields": [
+          {
+            "name": "valoracion_abierta",
+            "type": "textarea",
+            "label": "",
+            "required": false,
+            "maximum": 1000
+          },
+          {
+            "name": "enviar_encuesta",
+            "type": "submit",
+            "label": "",
+            "required": false,
+            "maximum": null
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}
