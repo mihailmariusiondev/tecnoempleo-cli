@@ -1,8 +1,20 @@
-# Tecnoempleo CLI
+# tecnoempleo-cli
+Tecnoempleo candidate CLI through the user's signed-in Chrome: job search, applications, messages, CV forms; write commands preview unless explicitly requested.
+Skill: `skill/SKILL.md`
 
-This CLI searches jobs and reads candidate pages. Write commands preview unless explicitly supported and requested.
+## Commands
+| Task | Command |
+|------|---------|
+| Test | `npm test` |
+| Test one | `node --test --test-name-pattern=<name> tests/cli.test.mjs` |
+| Offline contract checks | `scripts/check` |
+| README command table | `python3 scripts/command-inventory.py` (`--check` is what CI runs) |
 
-- `tecnoempleo` contains the CLI, `browser.mjs` handles Chrome, and `fixtures/` contains route data and sanitized examples.
-- Run `npm test` offline and `python3 scripts/command-inventory.py --check` before committing.
-- Regenerate the README command block after changing native help. Preserve the JSON envelope and avoid registration GETs.
-- Never commit personal data. Use fictional fixtures and keep local settings in `$XDG_CONFIG_HOME/tecnoempleo-cli/config` or environment variables.
+## Runtime
+- Node >=22, Python 3 (inventory script). Real use needs Chrome with remote debugging and a Tecnoempleo session; tests fake Chrome and block sockets (`tests/guard.mjs`).
+
+## Gotchas
+- The CLI is the root file `tecnoempleo`; `browser.mjs` drives Chrome.
+- Settings `TECNOEMPLEO_CDP_PORT` (Chrome DevTools port), `TECNOEMPLEO_CDP_TAB`, `TECNOEMPLEO_CV_ID`: environment first, then `${XDG_CONFIG_HOME:-~/.config}/tecnoempleo-cli/config`. `TECNOEMPLEO_MIN_INTERVAL_MS` and `TECNOEMPLEO_COORDINATION_LOCK` are environment only.
+- Keep the JSON envelope stable. Only `apply --send` posts; a GET to the registration routes can register an application, so the transport refuses it.
+- `--live` and `--live-form` read the real site or Chrome tab: manual only.
