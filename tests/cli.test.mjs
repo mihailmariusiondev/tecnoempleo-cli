@@ -595,3 +595,36 @@ test('TECNOEMPLEO_TRANSPORT=chrome keeps the Chrome transport even with a cookie
   assert.equal(run.requests.filter(r => r.http).length, 0);
   assert.equal(run.requests.filter(r => r.evaluate === 'page').length, 1);
 });
+
+// --- chaos matrix on the HTTP transport (the Chrome transport's rows are above): every row ends in its exit code, never a false ok ---
+
+test('chaos HTTP: an expired session with the autofill login and Chrome gone is exit 3, not ok', () => {
+  const dir = login();
+  const run = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { status: 302, headers: { location: '../finsesion.php?r=c' } } } });
+  assert.equal(run.code, 3, JSON.stringify(run.out));
+  assert.equal(run.out.ok, false);
+  assert.equal(run.out.error.write_happened, false);
+});
+
+test('chaos HTTP: a dead network is exit 4 with nothing written', () => {
+  const dir = login();
+  const run = cli(['mis-candidaturas'], { dir, http: { '/elsewhere': { body: '' } } });
+  assert.equal(run.code, 4, JSON.stringify(run.out));
+  assert.equal(run.out.ok, false);
+  assert.equal(run.out.error.write_happened, false);
+});
+
+test('chaos HTTP: a cool-down already on disk stops before any request', () => {
+  const dir = login();
+  writeFileSync(join(dir, 'tecnoempleo.backoff'), String(Date.now() + 600000));
+  const run = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { body: accountPage } } });
+  assert.equal(run.code, 5, JSON.stringify(run.out));
+  assert.equal(run.requests.filter(r => r.http).length, 0);
+});
+
+test('chaos HTTP: a 200 page that lost the account markers counts as a lapsed session (exit 3), never ok', () => {
+  const dir = login();
+  const run = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { body: '<html><head><title>Mantenimiento</title></head><body>vuelve pronto</body></html>' } } });
+  assert.equal(run.code, 3, JSON.stringify(run.out));
+  assert.equal(run.out.ok, false);
+});
