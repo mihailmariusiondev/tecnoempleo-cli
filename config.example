@@ -2,3 +2,5 @@
 TECNOEMPLEO_CDP_PORT=9222
 # TECNOEMPLEO_CDP_TAB=
 # TECNOEMPLEO_CV_ID=
+# TECNOEMPLEO_TRANSPORT=auto     # chrome | http | auto (HTTP once `tecnoempleo auth login` stored cookies)
+# TECNOEMPLEO_USER_AGENT=

@@ -4,7 +4,7 @@ A command-line client for the candidate side of Tecnoempleo (Spanish IT job boar
 
 > Unofficial tool, not affiliated with or endorsed by Tecnoempleo. It drives the site's candidate pages through your own browser session; automated use may break the site's terms and get the account suspended. Use it on your own account at your own risk.
 
-Requires Node.js 22+, Linux with `flock`, and a Chrome signed in to Tecnoempleo with its DevTools port open (`--remote-debugging-port=9222`; never started by the CLI). A logged-out session renews itself: the CLI opens the login form and Chrome's password autofill fills it, with no credential read or stored. Reads repeat once after the login and writes never repeat. One attempt per command; a failed login pauses the CLI for 15 minutes. `--no-relogin` (before or after the command) turns that login off for one command: an expired session then fails with exit 3, for scripts that must never type into Chrome. Previews that explicitly read a current form never log in or open a tab. An expired or missing session fails with exit 3. Two-step verification or a captcha needs a human.
+Requires Node.js 22+, Linux with `flock`. Page reads go over plain HTTP once `tecnoempleo auth login` stored the site's cookies (see HTTP transport below); otherwise, and for writes, a Chrome signed in to Tecnoempleo with its DevTools port open (`--remote-debugging-port=9222`; never started by the CLI). A logged-out session renews itself: the CLI opens the login form and Chrome's password autofill fills it, with no credential read or stored. Reads repeat once after the login and writes never repeat. One attempt per command; a failed login pauses the CLI for 15 minutes. `--no-relogin` (before or after the command) turns that login off for one command: an expired session then fails with exit 3, for scripts that must never type into Chrome. Previews that explicitly read a current form never log in or open a tab. An expired or missing session fails with exit 3. Two-step verification or a captcha needs a human.
 
 ## Install
 
@@ -88,6 +88,8 @@ CV y cuenta:
       Open my account settings (privacy, e-mail, password and notices).
 
 Setup:
+  auth login (--cookie-file FILE|- | --from-chrome) | status | logout
+      Import, check or drop the cookie file the HTTP transport reads (no Chrome needed afterwards).
   doctor [--live]
       Check local CLI configuration without network. Use doctor --live to verify the Chrome session with one account read and no login attempt.
   selftest [--live]
@@ -105,6 +107,15 @@ Advanced: `tecnoempleo api --help` lists the 78 endpoint commands; call them as 
 
 No read or preview reaches the registration routes (`/validacion_enviar.php`, `/enviar.php`): a GET there can register an application, so the transport refuses it, and `apply` works only from a saved form (`--form-file`) or a final form already loaded in Chrome (`--form-out`), posting only with `--send`.
 
+## HTTP transport (no browser)
+
+```sh
+tecnoempleo auth login --from-chrome        # or --cookie-file FILE|- : a JSON list of cookies (name, value, domain, path, secure, expires)
+tecnoempleo mis-candidaturas
+```
+
+Cookies and the browser's User-Agent (Cloudflare binds its clearance to it) are kept 0600 in `${XDG_DATA_HOME:-~/.local/share}/tecnoempleo-cli/cookies.json`; cookies the site rotates are written back. `auth status` shows names only, `auth logout` deletes the file. Page reads (every command but `apply --send`) then need no Chrome. A logged-out session still renews itself through Chrome autofill and re-imports the new cookies, so Chrome is only the fallback for login and writes. `TECNOEMPLEO_TRANSPORT=chrome|http|auto` forces one (default `auto`: HTTP once the cookie file exists). The page parsing runs in jsdom, the only runtime dependency (`npm install`).
+
 ## Advanced: endpoint commands
 
 `tecnoempleo api --help` lists the endpoint layer, one command per observed route ([endpoint → command → fixtures and JSON output](docs/endpoints.md)). Call them as `tecnoempleo api COMMAND` or, as before, `tecnoempleo COMMAND`; every old name and its output are unchanged.
@@ -118,6 +129,8 @@ Here `<tool>` is `tecnoempleo-cli`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `TECNOEMPLEO_CDP_PORT` | `9222` | DevTools port of the signed-in Chrome |
+| `TECNOEMPLEO_TRANSPORT` | `auto` | `chrome`, `http` or `auto` (HTTP once a cookie file exists) |
+| `TECNOEMPLEO_USER_AGENT` | the one saved by `auth login --from-chrome` | User-Agent of the HTTP transport |
 | `TECNOEMPLEO_CDP_TAB` | unset | Optional Chrome target ID. Limits reads to that Tecnoempleo tab when coordinating multiple tools on one browser. |
 | `TECNOEMPLEO_CV_ID` | unset | your CV version (`idversion_curri` in the CV page URL), used by `mis-cvs`, the CV editors and their previews when `--cv` is not given; without either they exit 2 |
 

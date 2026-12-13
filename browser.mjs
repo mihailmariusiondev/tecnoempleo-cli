@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const origin = 'https://www.tecnoempleo.com';
@@ -150,7 +151,131 @@ async function openTab() {
   }
 }
 
-// This function runs in Chrome. Template contents keep the response HTML inert.
+// --- HTTP transport: the same page reads without Chrome, from a cookie file imported once (`tecnoempleo auth login`) ---
+
+const userAgent = () => setting('TECNOEMPLEO_USER_AGENT') || savedAgent || 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+let savedAgent = '';
+export const jarFile = () => (process.env.XDG_DATA_HOME || homedir() + '/.local/share') + '/tecnoempleo-cli/cookies.json';
+// TECNOEMPLEO_TRANSPORT=chrome|http|auto: auto uses HTTP once a cookie file exists, Chrome until then.
+export const httpMode = () => { const mode = setting('TECNOEMPLEO_TRANSPORT', 'auto'); return mode === 'http' || (mode === 'auto' && existsSync(jarFile())); };
+
+async function readJar() {
+  try {
+    const jar = JSON.parse(await readFile(jarFile(), 'utf8'));
+    savedAgent = jar.user_agent || '';
+    return jar;
+  } catch {
+    throw new CliError(3, 'No Tecnoempleo cookie file.', null, 'Run `tecnoempleo auth login --from-chrome` (or --cookie-file FILE), then retry.');
+  }
+}
+
+async function writeJar(jar) {
+  const file = jarFile();
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+  await writeFile(file + '.part', JSON.stringify(jar), { mode: 0o600 });
+  await rename(file + '.part', file);
+}
+
+// Keeps only Tecnoempleo's cookies of a CDP-shaped list (name, value, domain, path, secure, expires); values are never printed.
+export async function importCookies(entries, agent = '') {
+  const list = Array.isArray(entries) ? entries : entries?.cookies;
+  const cookies = (Array.isArray(list) ? list : []).filter(c => c && typeof c.name === 'string' && typeof c.value === 'string' &&
+    /(^|\.)tecnoempleo\.com$/.test(String(c.domain || '').replace(/^\./, ''))).map(c => ({
+    name: c.name, value: c.value, domain: c.domain, path: c.path || '/', secure: Boolean(c.secure), expires: c.expires > 0 ? c.expires : -1 }));
+  if (!cookies.length) throw new CliError(2, 'No Tecnoempleo cookies in that file (expected a JSON list of name, value, domain, path, secure, expires).');
+  await writeJar({ user_agent: agent || entries?.user_agent || '', cookies });
+  return cookies.length;
+}
+
+export const dropCookies = () => unlink(jarFile()).then(() => true, () => false);
+export async function cookieNames() {
+  try { return [...new Set(JSON.parse(await readFile(jarFile(), 'utf8')).cookies.map(c => c.name))].sort(); } catch { return []; }
+}
+
+// One browser-level CDP read of the account cookies and the browser's own User-Agent (Cloudflare binds its clearance to it).
+export async function chromeCookies() {
+  let version;
+  try {
+    version = await (await fetch(cdp + '/json/version', { signal: AbortSignal.timeout(4000) })).json();
+    const ws = new WebSocket(version.webSocketDebuggerUrl);
+    const cookies = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('timeout')), 15000);
+      ws.addEventListener('open', () => ws.send(JSON.stringify({ id: 1, method: 'Storage.getCookies' })));
+      ws.addEventListener('error', () => reject(new Error('ws')));
+      ws.addEventListener('message', event => {
+        const message = JSON.parse(event.data);
+        if (message.id !== 1) return;
+        clearTimeout(timeout);
+        message.result ? resolve(message.result.cookies) : reject(new Error('cdp'));
+      });
+    }).finally(() => ws.close());
+    return { cookies, user_agent: version['User-Agent'] };
+  } catch {
+    throw new CliError(3, 'Open the signed-in Chrome on CDP port ' + cdpPort + ' (TECNOEMPLEO_CDP_PORT).');
+  }
+}
+const syncFromChrome = async () => { const { cookies, user_agent } = await chromeCookies(); await importCookies(cookies, user_agent); };
+
+const cookieMatches = (cookie, url) => {
+  const domain = cookie.domain.replace(/^\./, '');
+  const host = cookie.domain.startsWith('.') ? url.hostname === domain || url.hostname.endsWith('.' + domain) : url.hostname === domain;
+  const path = cookie.path === '/' || url.pathname === cookie.path || url.pathname.startsWith(cookie.path.replace(/\/$/, '') + '/');
+  return host && path && (!cookie.secure || url.protocol === 'https:') && (cookie.expires <= 0 || cookie.expires > Date.now() / 1000);
+};
+
+// Set-Cookie lines into the jar (same name, domain and path replace; an expiry in the past deletes).
+function storeCookies(jar, url, lines) {
+  for (const line of lines) {
+    const [pair, ...attributes] = line.split(';').map(part => part.trim());
+    const at = pair.indexOf('=');
+    if (at < 1) continue;
+    const cookie = { name: pair.slice(0, at), value: pair.slice(at + 1), domain: url.hostname, path: url.pathname.replace(/[^/]*$/, '') || '/', secure: false, expires: -1 };
+    for (const attribute of attributes) {
+      const [key, ...rest] = attribute.split('='), value = rest.join('=');
+      const name = key.toLowerCase();
+      if (name === 'domain') cookie.domain = '.' + value.replace(/^\./, '');
+      else if (name === 'path' && value.startsWith('/')) cookie.path = value;
+      else if (name === 'secure') cookie.secure = true;
+      else if (name === 'expires' && !Number.isNaN(Date.parse(value)) && !attributes.some(x => /^max-age=/i.test(x))) cookie.expires = Date.parse(value) / 1000;
+      else if (name === 'max-age' && /^-?\d+$/.test(value)) cookie.expires = Date.now() / 1000 + Number(value);
+    }
+    jar.cookies = jar.cookies.filter(c => !(c.name === cookie.name && c.domain === cookie.domain && c.path === cookie.path));
+    if (cookie.expires === -1 || cookie.expires > Date.now() / 1000) jar.cookies.push(cookie);
+  }
+}
+
+// The fetch readDocument() sees in HTTP mode: same-origin GETs with the jar's cookies, redirects never followed.
+function jarFetch(jar, state) {
+  return async (input, init = {}) => {
+    const url = new URL(input, origin);
+    if (url.origin !== origin || (init.method || 'GET') !== 'GET') throw new Error('The HTTP transport only reads same-origin pages.');
+    const agent = userAgent(), major = /Chrome\/(\d+)/.exec(agent)?.[1] || '0';
+    const response = await fetch(url, { method: 'GET', redirect: 'manual', signal: init.signal, headers: {
+      'User-Agent': agent, 'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8', Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      Referer: origin + '/', 'sec-ch-ua': `"Chromium";v="${major}", "Not-A.Brand";v="24", "Google Chrome";v="${major}"`,
+      'sec-ch-ua-mobile': '?0', 'sec-ch-ua-platform': '"Linux"', 'Sec-Fetch-Dest': 'empty', 'Sec-Fetch-Mode': 'same-origin', 'Sec-Fetch-Site': 'same-origin',
+      Cookie: jar.cookies.filter(c => cookieMatches(c, url)).map(c => c.name + '=' + c.value).join('; '), ...init.headers } });
+    const lines = response.headers.getSetCookie?.() ?? [];
+    if (lines.length) { storeCookies(jar, url, lines); state.dirty = true; }
+    if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+      state.redirect = { statusCode: response.status, headers: Object.fromEntries([...response.headers].map(([name, value]) => [name.toLowerCase(), value])) };
+      return { type: 'opaqueredirect', status: 0, ok: false, headers: new Headers(), text: async () => '' };
+    }
+    return response;
+  };
+}
+
+// Runs readDocument (written for the page) over HTTP: its DOM work goes to jsdom, its fetch to jarFetch.
+async function httpDocument(url, publicRead, challengePattern) {
+  const { JSDOM } = await import('jsdom');
+  const jar = await readJar(), state = { dirty: false, redirect: null };
+  const read = new Function('location', 'fetch', 'document', 'return (' + readDocument + ')')(new URL(origin), jarFetch(jar, state), new JSDOM('').window.document);
+  const value = await read(url, null, publicRead, challengePattern);
+  if (state.dirty) await writeJar(jar);
+  return value?.redirected && state.redirect ? { ...value, redirect: state.redirect } : value;
+}
+
+// This function runs in Chrome (or, in HTTP mode, in Node with jsdom's document). Template contents keep the response HTML inert.
 async function readDocument(url, updateBody, publicRead, challengePattern) {
   if (location.origin !== 'https://www.tecnoempleo.com') return { authenticated: false };
   const loadedForm = url === null;
@@ -307,17 +432,8 @@ export async function browserSession(run, { preview = false, publicRead = false 
     if (!acquired) throw new CliError(5, 'Another Tecnoempleo command is still running.');
     const pausedUntil = Number(await readFile(runtime + '.backoff', 'utf8').catch(() => 0));
     if (pausedUntil > Date.now()) throw new CliError(5, 'Tecnoempleo cooldown is active.');
-    const targetId = setting('TECNOEMPLEO_CDP_TAB');
-    const pages = (await tabs()).filter(tab => !targetId || tab.id === targetId);
-    if (targetId && !pages.length) throw new CliError(3, 'The configured Tecnoempleo CDP tab is unavailable.', null,
-      'Open a Tecnoempleo tab in the configured Chrome and update or unset TECNOEMPLEO_CDP_TAB, then retry.');
-    if (pages.some(tab => challenge.test(tab.title) || new URL(tab.url).searchParams.has('__cf_chl_rt_tk'))) {
-      await writeFile(runtime + '.backoff', String(Date.now() + 60000), { mode: 0o600 });  // durable: the next process stops too
-      throw new CliError(5, 'Tecnoempleo shows a browser challenge. Stopped before sending a request; cooldown saved.');
-    }
-    const expired = !publicRead && pages.find(tab => new URL(tab.url).searchParams.has('finsesion'));
-    if (preview && (expired || !pages.length)) throw previewLogin();
-    const tab = (publicRead ? pages[0] : expired || pages.find(page => page.url.startsWith(origin + '/profesionales/')) || pages[0]) || await openTab();
+    const viaHttp = httpMode();
+    let tab;
     // One login attempt per command, before any request when Chrome already shows the expired page.
     let renewed = false;
     const renew = async (http = null) => {
@@ -325,9 +441,27 @@ export async function browserSession(run, { preview = false, publicRead = false 
       if (!session.relogin) throw new CliError(3, 'The Tecnoempleo session is expired; --no-relogin refused the autofill login.', http,
         'Repeat without --no-relogin (it logs in once through Chrome autofill) or log in by hand, then retry.');
       renewed = true;
+      await useChrome();
       await renewSession(tab);
+      if (viaHttp) await syncFromChrome();  // the new session cookies go into the cookie file
     };
-    if (expired) await renew();
+    // Finds the signed-in tab. HTTP mode only comes here for a write or a Chrome login.
+    const useChrome = async () => {
+      if (tab) return;
+      const targetId = setting('TECNOEMPLEO_CDP_TAB');
+      const pages = (await tabs()).filter(tab => !targetId || tab.id === targetId);
+      if (targetId && !pages.length) throw new CliError(3, 'The configured Tecnoempleo CDP tab is unavailable.', null,
+        'Open a Tecnoempleo tab in the configured Chrome and update or unset TECNOEMPLEO_CDP_TAB, then retry.');
+      if (pages.some(tab => challenge.test(tab.title) || new URL(tab.url).searchParams.has('__cf_chl_rt_tk'))) {
+        await writeFile(runtime + '.backoff', String(Date.now() + 60000), { mode: 0o600 });  // durable: the next process stops too
+        throw new CliError(5, 'Tecnoempleo shows a browser challenge. Stopped before sending a request; cooldown saved.');
+      }
+      const expired = !publicRead && pages.find(tab => new URL(tab.url).searchParams.has('finsesion'));
+      if (preview && (expired || !pages.length)) throw previewLogin();
+      tab = (publicRead ? pages[0] : expired || pages.find(page => page.url.startsWith(origin + '/profesionales/')) || pages[0]) || await openTab();
+      if (expired) await renew();
+    };
+    if (!viaHttp) await useChrome();
     const attempt = async (path, { account = false, signature, updateBody = null, applicationWrite = false, allowRedirect = false } = {}) => {
       const destination = new URL(path, origin);
       const registration = ['/validacion_enviar.php', '/enviar.php'].includes(destination.pathname);
@@ -342,7 +476,12 @@ export async function browserSession(run, { preview = false, publicRead = false 
       } else {
         await delay(1000 + Math.random() * 2000);
       }
-      const page = await evaluate(tab, readDocument, destination.href, updateBody, publicRead, challenge.source).finally(async () => {
+      const read = async () => {
+        if (viaHttp && updateBody === null) return httpDocument(destination.href, publicRead, challenge.source);
+        await useChrome();
+        return evaluate(tab, readDocument, destination.href, updateBody, publicRead, challenge.source);
+      };
+      const page = await read().finally(async () => {
         if (interval > 0) await writeFile(runtime + '.last-read', String(Date.now()), { mode: 0o600 });
       });
       const status = page.redirect?.statusCode ?? page.status;

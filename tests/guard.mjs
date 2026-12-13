@@ -20,6 +20,15 @@ globalThis.fetch = async (input, init = {}) => {
   if (/^http:\/\/127\.0\.0\.1:\d+\/json\/list$/.test(url) && process.env.TE_TABS) {
     return { ok: true, status: 200, json: async () => JSON.parse(process.env.TE_TABS) };
   }
+  // TE_HTTP: JSON {path: {status, headers, body}}; answers the HTTP transport's page reads and logs the Cookie header it sent.
+  if (process.env.TE_HTTP && url.startsWith('https://www.tecnoempleo.com/')) {
+    const reply = JSON.parse(process.env.TE_HTTP)[new URL(url).pathname];
+    log({ http: new URL(url).pathname, cookie: init.headers?.Cookie, agent: init.headers?.['User-Agent'], redirect: init.redirect });
+    if (!reply) throw new TypeError('network blocked by tests/guard.mjs');
+    const headers = new Headers(reply.headers);
+    for (const line of reply.setCookie || []) headers.append('set-cookie', line);
+    return new Response(reply.body ?? '', { status: reply.status ?? 200, headers });
+  }
   // TE_FETCH_BODY: the body every other (public asset) fetch returns, for drift --live.
   if (process.env.TE_FETCH_BODY != null && !url.startsWith('http://127.0.0.1')) {
     const body = Buffer.from(process.env.TE_FETCH_BODY);

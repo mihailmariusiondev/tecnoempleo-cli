@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- HTTP transport: `tecnoempleo auth login|status|logout` keeps the site's cookies in a 0600 file and page reads run over plain HTTP with no Chrome (jsdom parses the pages). Chrome remains the transport until a cookie file exists, for writes and for the autofill login (whose new cookies are re-imported). New runtime dependency: jsdom.
+
 - Add `selftest` for offline response replay and paced live checking of candidate read tasks.
 - `mis-candidaturas`: archived and external applications show no status badge, so `status` is optional (null) instead of drift on pages that hold one; «Leído:» is no longer taken as a status; the last card of a page ends at the «Resultado:» footer instead of swallowing the certificate text. `mensajes-con-empresas` no longer warns on the empty inbox.
 - Return optional response drift as structured warnings by default. Required field drift exits 4 with the command and field, including in selftest rows.

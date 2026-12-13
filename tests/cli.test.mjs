@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,14 +11,14 @@ const manifest = JSON.parse(readFileSync(join(root, 'fixtures/manifest.json'), '
 const offer = 'https://www.tecnoempleo.com/desarrollador/angular/rf-0123456789abcdefghij';
 const tab = { type: 'page', url: 'https://www.tecnoempleo.com/profesionales/', title: 'Tecnoempleo', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/A' };
 
-function cli(args, { tabs = null, page = null, cv = '', config = null, fetchBody = null, pages = null, renew = false, guardChildren = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-test-'));
-  if (config) { mkdirSync(join(dir, 'tecnoempleo-cli')); writeFileSync(join(dir, 'tecnoempleo-cli/config'), config); }
+function cli(args, { tabs = null, page = null, cv = '', config = null, fetchBody = null, pages = null, renew = false, guardChildren = false, http = null, dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-test-')) } = {}) {
+  if (config) { mkdirSync(join(dir, 'tecnoempleo-cli'), { recursive: true }); writeFileSync(join(dir, 'tecnoempleo-cli/config'), config); }
   const log = join(dir, 'requests.log');
-  const env = { ...process.env, XDG_RUNTIME_DIR: dir, XDG_CONFIG_HOME: dir, TE_LOG: log, TECNOEMPLEO_CDP_PORT: '9222', TECNOEMPLEO_CV_ID: cv };
+  const env = { ...process.env, XDG_RUNTIME_DIR: dir, XDG_CONFIG_HOME: dir, XDG_DATA_HOME: dir, TE_LOG: log, TECNOEMPLEO_CDP_PORT: '9222', TECNOEMPLEO_CV_ID: cv };
   if (guardChildren) env.NODE_OPTIONS = '--import=' + join(root, 'tests/guard.mjs');
   if (pages) env.TE_PAGES = JSON.stringify(pages);
   if (renew) env.TE_RENEW = '1';
+  if (http) env.TE_HTTP = JSON.stringify(http);
   if (tabs) env.TE_TABS = JSON.stringify(tabs);
   if (page) env.TE_PAGE = JSON.stringify(page);
   if (fetchBody != null) env.TE_FETCH_BODY = fetchBody;
@@ -263,7 +263,7 @@ test('settings come from the environment, then the config file, then the default
   assert.equal(fromFile.config.TECNOEMPLEO_CV_ID, true);
   const run = (env) => JSON.parse(spawnSync(process.execPath, ['--import', join(root, 'tests/guard.mjs'), join(root, 'tecnoempleo'), '--json', 'doctor'], { env, encoding: 'utf8' }).stdout).data;
   const dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-cfg-'));
-  mkdirSync(join(dir, 'tecnoempleo-cli')); writeFileSync(join(dir, 'tecnoempleo-cli/config'), config);
+  mkdirSync(join(dir, 'tecnoempleo-cli'), { recursive: true }); writeFileSync(join(dir, 'tecnoempleo-cli/config'), config);
   const base = { PATH: process.env.PATH, HOME: dir, XDG_RUNTIME_DIR: dir, XDG_CONFIG_HOME: dir };
   assert.equal(run(base).cdp.port, 9333);
   assert.equal(run({ ...base, TECNOEMPLEO_CDP_PORT: '9444' }).cdp.port, 9444);
@@ -320,7 +320,7 @@ test('top help lists only the task commands; api --help lists every other comman
   assert.ok(top.out.includes('tecnoempleo api --help') && !listed.includes('abrir-inscripcion') && !listed.includes('validar-inscripcion'));
   const api = text(['api', '--help']);
   const endpoints = [...api.out.matchAll(/^  ([a-z][a-z-]*) /gm)].map(m => m[1]);
-  assert.deepEqual([...endpoints, ...listed.filter(n => !['doctor', 'drift', 'selftest'].includes(n))].sort(), manifest.routes.map(r => r.command).sort());
+  assert.deepEqual([...endpoints, ...listed.filter(n => !['auth', 'doctor', 'drift', 'selftest'].includes(n))].sort(), manifest.routes.map(r => r.command).sort());
 });
 
 test('api COMMAND and the old top-level name run the same command', () => {
@@ -519,4 +519,79 @@ test('live selftest reports a challenge and stops before any other request', () 
   assert.equal(run.out.error.details.rows.find(row => row.command === 'ver-cuestionario').status, 'n.a.');
   assert.equal(run.requests.filter(r => r.evaluate === 'page').length, 1);
   assert.deepEqual(sent(run.requests), []);
+});
+
+// --- HTTP transport: cookies imported once, page reads without Chrome (Chrome is down in these runs: no TE_TABS) ---
+
+const cookies = [
+  { name: 'PHPSESSID', value: 'fake-session', domain: 'www.tecnoempleo.com', path: '/', secure: true, expires: -1 },
+  { name: 'te_sesion_token', value: 'fake-token', domain: '.www.tecnoempleo.com', path: '/', secure: true, expires: -1 },
+  { name: 'cf_clearance', value: 'fake-clearance', domain: '.tecnoempleo.com', path: '/', secure: true, expires: 4102444800 },
+  { name: 'unrelated', value: 'x', domain: '.example.com', path: '/', secure: true, expires: -1 },
+];
+const accountPage = '<html><head><title>Seguimiento de Candidaturas - tecnoempleo</title></head><body><main><h1>Mis candidaturas</h1>' +
+  '<a href="/profesionales/sessionabandon.php">Salir</a></main></body></html>';
+
+function login(extra = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-http-'));
+  const file = join(dir, 'cookies.json');
+  writeFileSync(file, JSON.stringify(cookies));
+  const run = cli(['auth', 'login', '--cookie-file', file], { dir, ...extra });
+  assert.equal(run.code, 0, JSON.stringify(run.out));
+  return dir;
+}
+
+test('auth login keeps only Tecnoempleo cookies in a private file and never prints a value', () => {
+  const dir = login();
+  const jar = join(dir, 'tecnoempleo-cli/cookies.json');
+  assert.equal(statSync(jar).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(readFileSync(jar, 'utf8')).cookies.map(c => c.name), ['PHPSESSID', 'te_sesion_token', 'cf_clearance']);
+  const status = cli(['auth', 'status'], { dir });
+  assert.deepEqual(status.out.data.cookie_names, ['PHPSESSID', 'cf_clearance', 'te_sesion_token']);
+  assert.equal(status.out.data.transport, 'http');
+  assert.doesNotMatch(JSON.stringify(status.out), /fake-/);
+  assert.equal(cli(['auth', 'logout'], { dir }).out.data.present, false);
+  assert.equal(existsSync(jar), false);
+  assert.equal(cli(['auth', 'login'], { dir }).code, 2);
+});
+
+test('a read over HTTP sends the jar cookies, needs no Chrome and stores a rotated session cookie', () => {
+  const dir = login();
+  const run = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { body: accountPage,
+    setCookie: ['PHPSESSID=rotated; Path=/; Secure; HttpOnly'] } } });
+  assert.equal(run.code, 0, JSON.stringify(run.out.error));
+  assert.equal(run.out.ok, true);
+  const [read] = run.requests.filter(r => r.http);
+  assert.match(read.cookie, /PHPSESSID=fake-session/);
+  assert.match(read.cookie, /te_sesion_token=fake-token/);
+  assert.match(read.cookie, /cf_clearance=fake-clearance/);
+  assert.doesNotMatch(read.cookie, /x$/);
+  assert.match(read.agent, /Chrome\//);
+  assert.equal(read.redirect, 'manual');
+  assert.deepEqual(run.requests.filter(r => r.fetch && r.fetch.startsWith('http://127.0.0.1')), []);
+  assert.match(readFileSync(join(dir, 'tecnoempleo-cli/cookies.json'), 'utf8'), /"value":"rotated"/);
+});
+
+test('HTTP: a Cloudflare challenge stops with a saved cooldown and no retry', () => {
+  const dir = login();
+  const http = { '/profesionales/segui.php': { status: 403, headers: { 'cf-mitigated': 'challenge' }, body: '<title>Just a moment...</title>' } };
+  const run = cli(['mis-candidaturas'], { dir, http });
+  assert.equal(run.code, 5);
+  assert.equal(run.requests.filter(r => r.http).length, 1);
+  assert.equal(cli(['mis-candidaturas'], { dir, http }).out.error.message, 'Tecnoempleo cooldown is active.');
+});
+
+test('HTTP: an expired session with --no-relogin is exit 3 and never opens Chrome', () => {
+  const dir = login();
+  const run = cli(['--no-relogin', 'mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { status: 302, headers: { location: '../finsesion.php?r=c' } } } });
+  assert.equal(run.code, 3);
+  assert.deepEqual(run.requests.filter(r => r.fetch && r.fetch.startsWith('http://127.0.0.1')), []);
+});
+
+test('TECNOEMPLEO_TRANSPORT=chrome keeps the Chrome transport even with a cookie file', () => {
+  const dir = login();
+  const run = cli(['mis-candidaturas'], { dir, tabs: [tab], page: blank, config: 'TECNOEMPLEO_TRANSPORT=chrome\n' });
+  assert.equal(run.code, 0, JSON.stringify(run.out.error));
+  assert.equal(run.requests.filter(r => r.http).length, 0);
+  assert.equal(run.requests.filter(r => r.evaluate === 'page').length, 1);
 });
