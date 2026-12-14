@@ -1,6 +1,4 @@
-# Save as ${XDG_CONFIG_HOME:-$HOME/.config}/tecnoempleo-cli/config.
-TECNOEMPLEO_CDP_PORT=9222
-# TECNOEMPLEO_CDP_TAB=
+# Save as ${XDG_CONFIG_HOME:-$HOME/.config}/tecnoempleo-cli/config. Credentials never go here: sign in with
+# `tecnoempleo auth login --cookie-file FILE` (a cookie file imported once from a session that is already signed in).
 # TECNOEMPLEO_CV_ID=
-# TECNOEMPLEO_TRANSPORT=auto     # chrome | http | auto (HTTP once `tecnoempleo auth login` stored cookies)
 # TECNOEMPLEO_USER_AGENT=

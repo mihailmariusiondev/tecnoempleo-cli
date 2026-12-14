@@ -8,14 +8,13 @@ for args in "apply $url --form-file x --sen" "apply $url --form-file x --se" "ap
   out=$(./tecnoempleo $args 2>&1); code=$?
   [ "$code" = 2 ] && grep -q '"outcome": "usage"' <<<"$out" || { echo "FAIL not rejected: tecnoempleo $args (exit $code)"; fail=1; }
 done
-# A preview meeting an expired session fails with exit 3 before any login (fake CDP tab list, no Chrome touched).
-# TECNOEMPLEO_TRANSPORT=chrome: a cookie file on the host would otherwise switch the guarded path to HTTP.
-TECNOEMPLEO_TRANSPORT=chrome node --input-type=module -e "
-globalThis.fetch = async () => ({ ok: true, json: async () => [{ type: 'page', url: 'https://www.tecnoempleo.com/?finsesion=1', title: '' }] });
+# A preview with no cookie file fails with exit 3 before any network attempt; it never signs in (there is no self sign-in route).
+node_bin=$(mise which node)
+XDG_RUNTIME_DIR=/tmp XDG_DATA_HOME=/tmp/tecnoempleo-check-$$ "$node_bin" --input-type=module -e "
 const { browserSession } = await import('./browser.mjs');
-try { await browserSession(async () => 'ran', { preview: true }); process.exit(1); }
-catch (error) { process.exit(error.code === 3 && error.nextStep ? 0 : 1); }
-" || { echo "FAIL preview renewal guard"; fail=1; }
+try { await browserSession(async read => read('/profesionales/candidat.php', { account: true }), { preview: true }); process.exit(1); }
+catch (error) { process.exit(error.code === 3 ? 0 : 1); }
+" || { echo "FAIL preview session guard"; fail=1; }
 python3 scripts/coverage.py --check || fail=1
 ./tecnoempleo drift >/dev/null || { echo "FAIL drift"; fail=1; }
 [ "$fail" = 0 ] && echo "ok"

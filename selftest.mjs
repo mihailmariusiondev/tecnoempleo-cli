@@ -62,7 +62,7 @@ export async function runSelftest(tasks, routes, live) {
       continue;
     }
     await delay(10000);
-    const node = [process.execPath, cli, '--json', '--no-relogin', command, ...args];
+    const node = [process.execPath, cli, '--json', command, ...args];
     const invocation = process.env.TECNOEMPLEO_COORDINATION_LOCK
       ? ['flock', '-o', '-w', '45', process.env.TECNOEMPLEO_COORDINATION_LOCK, ...node] : node;
     const env = { ...process.env, TECNOEMPLEO_MIN_INTERVAL_MS: '10000' };

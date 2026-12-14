@@ -17,8 +17,6 @@ try {
   }
 } catch {}
 export const setting = (key, fallback = '') => process.env[key] || config[key] || fallback;
-export const cdpPort = setting('TECNOEMPLEO_CDP_PORT', '9222');  // DevTools port of the signed-in Chrome
-const cdp = 'http://127.0.0.1:' + cdpPort;
 const challenge = /just a moment|attention required|security verification|verificaci[oó]n de seguridad|verify (?:that )?you are human|verifica que eres humano|un momento[.…]|comprobando si eres humano/i;
 export const runtime = (process.env.XDG_RUNTIME_DIR || '/run/user/' + process.getuid()) + '/tecnoempleo';
 export class CliError extends Error {
@@ -29,135 +27,15 @@ export class CliError extends Error {
     this.nextStep = nextStep;
   }
 }
-// --no-relogin clears this: an expired session then fails with exit 3 instead of logging in through autofill.
-export const session = { relogin: true };
-// Previews (--dry-run) never log in: the password autofill belongs to commands that read for real.
-const previewLogin = (http = null) => new CliError(3, 'The Tecnoempleo session is expired or missing; previews never log in.', http,
-  'Run a read such as `tecnoempleo mi-cuenta` (it renews the session through Chrome autofill), then repeat the preview.');
+// Previews (--dry-run) never read for real.
+const previewLogin = (http = null) => new CliError(3, 'The Tecnoempleo session is expired or missing; previews never sign in.', http,
+  'Import fresh cookies with `tecnoempleo auth login --cookie-file FILE`, then repeat the preview.');
 
-async function tabs() {
-  try {
-    const response = await fetch(cdp + '/json/list', { signal: AbortSignal.timeout(4000) });
-    if (!response.ok) throw new Error();
-    return (await response.json()).filter(tab => tab.type === 'page' && tab.url.startsWith(origin + '/'));
-  } catch {
-    throw new CliError(3, 'Open the signed-in Chrome on CDP port ' + cdpPort + ' (TECNOEMPLEO_CDP_PORT).');
-  }
-}
-
-async function send(tab, method, params, requestUrl) {
-  const url = new URL(tab.webSocketDebuggerUrl);
-  if (url.origin !== 'ws://127.0.0.1:' + cdpPort) throw new CliError(3, 'Unexpected Chrome debugger address.');
-  const ws = new WebSocket(url);
-  try {
-    return await new Promise((resolve, reject) => {
-      const fail = () => reject(new CliError(3, 'Chrome tab did not respond. Select the signed-in Tecnoempleo tab.'));
-      const timeout = setTimeout(fail, 20000);
-      const finish = callback => event => {
-        clearTimeout(timeout);
-        callback(event);
-      };
-      const command = { id: 1, method, params };
-      // Manual fetch redirects hide Location. Read its headers through CDP without following it.
-      // https://chromedevtools.github.io/devtools-protocol/tot/Network/#event-responseReceivedExtraInfo
-      const requestIds = new Set();
-      const redirects = new Map();
-      ws.addEventListener('open', () => ws.send(JSON.stringify(requestUrl ? { id: 2, method: 'Network.enable' } : command)));
-      ws.addEventListener('error', finish(fail));
-      ws.addEventListener('close', finish(fail));
-      ws.addEventListener('message', event => {
-        const message = JSON.parse(event.data);
-        if (message.id === 2) {
-          if (message.error) { clearTimeout(timeout); fail(); }
-          else ws.send(JSON.stringify(command));
-          return;
-        }
-        if (requestUrl && message.method === 'Network.requestWillBeSent' && message.params.request.url === requestUrl) {
-          requestIds.add(message.params.requestId);
-        }
-        if (requestUrl && message.method === 'Network.responseReceivedExtraInfo') {
-          const { requestId, statusCode, headers } = message.params;
-          if (statusCode >= 300 && statusCode < 400 && statusCode !== 304) {
-            const redirectHeaders = Object.fromEntries(Object.entries(headers)
-              .map(([name, value]) => [name.toLowerCase(), value]));
-            redirects.set(requestId, { statusCode, headers: redirectHeaders });
-          }
-        }
-        if (message.id !== 1) return;
-        clearTimeout(timeout);
-        const { result, error } = message;
-        if (error || !result) { fail(); return; }
-        const redirect = [...requestIds].map(id => redirects.get(id)).find(Boolean);
-        resolve(redirect ? { ...result, redirect } : result);
-      });
-    });
-  } finally {
-    ws.close();
-  }
-}
-
-async function evaluate(tab, fn, ...args) {
-  const { result, exceptionDetails, redirect } = await send(tab, 'Runtime.evaluate', {
-    expression: '(' + fn + ')(...' + JSON.stringify(args) + ')',
-    awaitPromise: true,
-    returnByValue: true,
-  }, fn === readDocument && args[2] ? args[0] : undefined);
-  if (exceptionDetails || !result) throw new CliError(3, 'Chrome tab did not respond. Select the signed-in Tecnoempleo tab.');
-  return result.value?.redirected && redirect ? { ...result.value, redirect } : result.value;
-}
-
-async function poll(tab, fn, ms = 15000) {
-  for (const end = Date.now() + ms; Date.now() < end; await delay(500)) {
-    const value = await evaluate(tab, fn).catch(() => null);
-    if (value) return value;
-  }
-  return null;
-}
-
-// Logs in through Chrome's own password autofill: no credential is read, printed or stored here.
-async function renewSession(tab) {
-  await send(tab, 'Page.bringToFront', {});
-  await send(tab, 'Page.navigate', { url: origin + '/demanda-trabajo-informatica.php' });
-  const box = await poll(tab, () => {
-    const r = document.readyState === 'complete' && document.querySelector('#login #e_mail')?.getBoundingClientRect();
-    return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  });
-  if (!box) throw new CliError(5, 'The Tecnoempleo login form did not load (browser challenge?). No login was tried.');
-  for (const type of ['mousePressed', 'mouseReleased']) {
-    await send(tab, 'Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
-  }
-  await delay(1500);
-  await evaluate(tab, () => document.querySelector('#login #password').focus());
-  for (const type of ['keyDown', 'keyUp']) {
-    await send(tab, 'Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) });
-  }
-  const outcome = await poll(tab, () => document.readyState === 'complete' &&
-    (document.querySelector('a[href*="sessionabandon.php"]') ? 'ok' : /auth_2fa/.test(location.pathname) ? '2fa' : null), 20000);
-  if (outcome === 'ok') return;
-  await writeFile(runtime + '.backoff', String(Date.now() + 15 * 60000), { mode: 0o600 });
-  throw new CliError(3, outcome === '2fa' ? 'Tecnoempleo asks for two-step verification. Log in by hand. Paused 15 minutes.' :
-    'Tecnoempleo login did not complete: Chrome may have no saved login, or the site asked for a captcha. Paused 15 minutes.');
-}
-
-// A fresh Chrome restores no tabs, and the session cookie dies with it: open one on the home page.
-async function openTab() {
-  try {
-    const response = await fetch(cdp + '/json/new?' + origin + '/', { method: 'PUT', signal: AbortSignal.timeout(4000) });
-    const tab = await response.json();
-    await poll(tab, () => location.origin === 'https://www.tecnoempleo.com' && document.readyState === 'complete');
-    return tab;
-  } catch {
-    throw new CliError(3, 'Open a signed-in Tecnoempleo tab in that Chrome.');
-  }
-}
-
-// --- HTTP transport: the same page reads without Chrome, from a cookie file imported once (`tecnoempleo auth login`) ---
+// --- HTTP transport: every page read and write, from a cookie file imported once (`tecnoempleo auth login --cookie-file`) ---
 
 const userAgent = () => setting('TECNOEMPLEO_USER_AGENT') || savedAgent || 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
 let savedAgent = '';
 export const jarFile = () => (process.env.XDG_DATA_HOME || homedir() + '/.local/share') + '/tecnoempleo-cli/cookies.json';
-// TECNOEMPLEO_TRANSPORT=http (default) or chrome (legacy: every request runs in a signed-in Chrome tab).
-export const httpMode = () => setting('TECNOEMPLEO_TRANSPORT', 'http') !== 'chrome';
 
 async function readJar() {
   try {
@@ -253,7 +131,7 @@ async function httpDocument(url, publicRead, challengePattern, updateBody = null
   return value?.redirected && state.redirect ? { ...value, redirect: state.redirect } : value;
 }
 
-// This function runs in Chrome (or, in HTTP mode, in Node with jsdom's document). Template contents keep the response HTML inert.
+// This function runs in Node with jsdom's document. Template contents keep the response HTML inert.
 async function readDocument(url, updateBody, publicRead, challengePattern) {
   if (location.origin !== 'https://www.tecnoempleo.com') return { authenticated: false };
   const loadedForm = url === null;
@@ -385,23 +263,8 @@ async function readDocument(url, updateBody, publicRead, challengePattern) {
   return { status, title: pageTitle, authenticated, login, headings, links, forms, text, facets, cards, activePage };
 }
 
-export async function loadedApplicationForms() {
-  const pages = await tabs();
-  const forms = [];
-  for (const page of pages) {
-    if (new URL(page.url).pathname !== '/enviar.php') continue;
-    if (challenge.test(page.title)) {
-      await writeFile(runtime + '.backoff', String(Date.now() + 60000), { mode: 0o600 });
-      throw new CliError(5, 'The loaded browser tab shows a challenge. Cooldown saved.');
-    }
-    const result = await evaluate(page, readDocument, null, null, false, challenge.source);
-    forms.push(...(result.forms || []));
-  }
-  return forms;
-}
-
 export async function browserSession(run, { preview = false, publicRead = false } = {}) {
-  const lock = spawn('flock', ['-x', '-w', '45', runtime + '.lock', 'sh', '-c', 'printf "locked\\n"; cat >/dev/null'],
+  const lock = spawn('flock', ['-x', '-w', '45', runtime + '.lock', 'sh', '-c', 'printf "locked\n"; cat >/dev/null'],
     { stdio: ['pipe', 'pipe', 'ignore'] });
   const ended = once(lock, 'exit');
   lock.stdin.on('error', () => {});
@@ -410,37 +273,13 @@ export async function browserSession(run, { preview = false, publicRead = false 
     if (!acquired) throw new CliError(5, 'Another Tecnoempleo command is still running.');
     const pausedUntil = Number(await readFile(runtime + '.backoff', 'utf8').catch(() => 0));
     if (pausedUntil > Date.now()) throw new CliError(5, 'Tecnoempleo cooldown is active.');
-    const viaHttp = httpMode();
-    let tab;
-    // One login attempt per command, before any request when Chrome already shows the expired page.
     let renewed = false;
-    const renew = async (http = null) => {
+    const renew = http => {
       if (preview) throw previewLogin(http);
-      if (!session.relogin) throw new CliError(3, 'The Tecnoempleo session is expired; --no-relogin refused the autofill login.', http,
-        'Repeat without --no-relogin (it logs in once through Chrome autofill) or log in by hand, then retry.');
       renewed = true;
-      if (viaHttp) throw new CliError(3, 'The Tecnoempleo session expired. Its login page sits behind a Cloudflare managed challenge that no HTTP client passes, so the CLI cannot sign in by itself.', http,
+      throw new CliError(3, 'The Tecnoempleo session expired. Its login page sits behind a Cloudflare managed challenge that no HTTP client passes, so the CLI cannot sign in by itself.', http,
         'Import the cookies of a live session with `tecnoempleo auth login --cookie-file FILE`, then retry.');
-      await useChrome();
-      await renewSession(tab);
     };
-    // Finds the signed-in tab. HTTP mode only comes here for a write or a Chrome login.
-    const useChrome = async () => {
-      if (tab) return;
-      const targetId = setting('TECNOEMPLEO_CDP_TAB');
-      const pages = (await tabs()).filter(tab => !targetId || tab.id === targetId);
-      if (targetId && !pages.length) throw new CliError(3, 'The configured Tecnoempleo CDP tab is unavailable.', null,
-        'Open a Tecnoempleo tab in the configured Chrome and update or unset TECNOEMPLEO_CDP_TAB, then retry.');
-      if (pages.some(tab => challenge.test(tab.title) || new URL(tab.url).searchParams.has('__cf_chl_rt_tk'))) {
-        await writeFile(runtime + '.backoff', String(Date.now() + 60000), { mode: 0o600 });  // durable: the next process stops too
-        throw new CliError(5, 'Tecnoempleo shows a browser challenge. Stopped before sending a request; cooldown saved.');
-      }
-      const expired = !publicRead && pages.find(tab => new URL(tab.url).searchParams.has('finsesion'));
-      if (preview && (expired || !pages.length)) throw previewLogin();
-      tab = (publicRead ? pages[0] : expired || pages.find(page => page.url.startsWith(origin + '/profesionales/')) || pages[0]) || await openTab();
-      if (expired) await renew();
-    };
-    if (!viaHttp) await useChrome();
     const attempt = async (path, { account = false, signature, updateBody = null, applicationWrite = false, allowRedirect = false } = {}) => {
       const destination = new URL(path, origin);
       const registration = ['/validacion_enviar.php', '/enviar.php'].includes(destination.pathname);
@@ -455,11 +294,7 @@ export async function browserSession(run, { preview = false, publicRead = false 
       } else {
         await delay(1000 + Math.random() * 2000);
       }
-      const read = async () => {
-        if (viaHttp) return httpDocument(destination.href, publicRead, challenge.source, updateBody);
-        await useChrome();
-        return evaluate(tab, readDocument, destination.href, updateBody, publicRead, challenge.source);
-      };
+      const read = () => httpDocument(destination.href, publicRead, challenge.source, updateBody);
       const page = await read().finally(async () => {
         if (interval > 0) await writeFile(runtime + '.last-read', String(Date.now()), { mode: 0o600 });
       });
@@ -485,7 +320,7 @@ export async function browserSession(run, { preview = false, publicRead = false 
       if (page.transportError) {
         throw applicationWrite ? Object.assign(new CliError(4, 'The application POST may have been sent; its outcome is unknown.'), { writeUnknown: true })
           : new CliError(4, 'The Tecnoempleo request failed on the network.', null,
-            'Check your network and whether the page opens in Chrome, then retry the read.');
+            'Check your network, then retry the read.');
       }
       // A search with no results can redirect to a suggested keyword (TE-5).
       const suggestedKeyword = redirect?.searchParams.get('te');

@@ -1,4 +1,4 @@
-// Offline suite: `node --test` runs each CLI call in a child process loaded with tests/guard.mjs (no sockets, fake Chrome).
+// Offline suite: `node --test` runs each CLI call in a child process loaded with tests/guard.mjs (no sockets, no browser).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -9,44 +9,61 @@ import { join } from 'node:path';
 const root = new URL('..', import.meta.url).pathname;
 const manifest = JSON.parse(readFileSync(join(root, 'fixtures/manifest.json'), 'utf8'));
 const offer = 'https://www.tecnoempleo.com/desarrollador/angular/rf-0123456789abcdefghij';
-const tab = { type: 'page', url: 'https://www.tecnoempleo.com/profesionales/', title: 'Tecnoempleo', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/A' };
 
-function cli(args, { tabs = null, page = null, cv = '', config = null, fetchBody = null, pages = null, renew = false, guardChildren = false, http = null, dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-test-')) } = {}) {
+function cli(args, { cv = '', config = null, guardChildren = true, http = null, fetchBody = null,
+  dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-test-')) } = {}) {
   if (config) { mkdirSync(join(dir, 'tecnoempleo-cli'), { recursive: true }); writeFileSync(join(dir, 'tecnoempleo-cli/config'), config); }
   const log = join(dir, 'requests.log');
-  const env = { ...process.env, XDG_RUNTIME_DIR: dir, XDG_CONFIG_HOME: dir, XDG_DATA_HOME: dir, TE_LOG: log, TECNOEMPLEO_CDP_PORT: '9222', TECNOEMPLEO_CV_ID: cv };
-  if (guardChildren) env.NODE_OPTIONS = '--import=' + join(root, 'tests/guard.mjs');
-  if (pages) env.TE_PAGES = JSON.stringify(pages);
-  if (renew) env.TE_RENEW = '1';
-  env.TECNOEMPLEO_TRANSPORT = http || (!tabs && !page) ? 'http' : 'chrome';  // fake-Chrome tests pass tabs/page; the rest run over HTTP
+  const env = { ...process.env, XDG_RUNTIME_DIR: dir, XDG_CONFIG_HOME: dir, XDG_DATA_HOME: dir, TE_LOG: log, TECNOEMPLEO_CV_ID: cv };
+  if (guardChildren) env.NODE_OPTIONS = '--import=' + join(root, 'tests/guard.mjs');  // selftest --live spawns its own child processes
   if (http) env.TE_HTTP = JSON.stringify(http);
-  if (tabs) env.TE_TABS = JSON.stringify(tabs);
-  if (page) env.TE_PAGE = JSON.stringify(page);
   if (fetchBody != null) env.TE_FETCH_BODY = fetchBody;
   const run = spawnSync(process.execPath, ['--import', join(root, 'tests/guard.mjs'), join(root, 'tecnoempleo'), ...args], { env, encoding: 'utf8' });
   const requests = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
   return { code: run.status, out: JSON.parse(run.stdout), requests, dir };
 }
 
-const blank = { status: 200, authenticated: true, title: 'Tecnoempleo', headings: [], links: [], forms: [], text: '', facets: [], cards: [], activePage: null };
-const sent = requests => requests.filter(r => r.post || (r.fetch && r.method !== 'GET') || r.blocked);
+const sent = requests => requests.filter(r => r.fetch || r.blocked || (r.http && r.method !== 'GET'));
+
+// A page real enough for readDocument (jsdom) to parse: title/forms/links/text/headings/cards, all required arrays present.
+function pageHtml({ title = 'Tecnoempleo', authenticated = false, forms = [], navLinks = [], mainLines = [] } = {}) {
+  const field = f => {
+    if (f.type === 'select') return `<select name="${f.name}">${(f.options || []).map(o => `<option value="${o.value}"${o.selected ? ' selected' : ''}>${o.label}</option>`).join('')}</select>`;
+    if (f.type === 'textarea') return `<textarea name="${f.name}">${f.value ?? ''}</textarea>`;
+    const attrs = [`type="${f.type}"`, `name="${f.name}"`, f.value != null ? `value="${f.value}"` : '', f.checked ? 'checked' : ''].filter(Boolean).join(' ');
+    return `<input ${attrs}>`;
+  };
+  const formsHtml = forms.map(f => `<form${f.id ? ` id="${f.id}"` : ''} method="${f.method}" action="${f.action}">${f.fields.map(field).join('')}</form>`).join('');
+  const navHtml = navLinks.length ? `<nav>${navLinks.map(l => `<a href="${l.path}">${l.label}</a>`).join('')}</nav>` : '';
+  const mainHtml = mainLines.map(line => `<p>${line}</p>`).join('');
+  return `<html><head><title>${title}</title></head><body>${navHtml}${authenticated ? '<a href="/profesionales/sessionabandon.php">Salir</a>' : ''}` +
+    `${formsHtml}<main>${mainHtml}</main></body></html>`;
+}
 
 test('every write command previews without network, with or without --dry-run', () => {
-  const writes = manifest.routes.filter(r => r.classification === 'write_not_run' && r.handler !== 'apply' && r.handler !== 'registration-view');
+  const offerArg = ['offer-preview', 'registration-preview'];
+  const writes = manifest.routes.filter(r => r.classification === 'write_not_run' && !['apply', 'registration-view'].includes(r.handler));
   assert.ok(writes.length > 30);
   const urlFile = join(mkdtempSync(join(tmpdir(), 'tecnoempleo-url-')), 'url');
   writeFileSync(urlFile, 'https://www.tecnoempleo.com/responder-kq.php?refer=00000000000000000000&TK=synthetic\n');
   for (const route of writes) {
-    const args = [route.command, ...(['offer-preview', 'registration-preview'].includes(route.handler) ? [offer] : []),
+    const args = [route.command, ...(offerArg.includes(route.handler) ? [offer] : []),
       ...(route.handler === 'screening' ? ['--url-file', urlFile] : [])];
     for (const flags of [[], ['--dry-run']]) {
-      const preview = cli([...args, ...flags], { tabs: [tab], page: blank, cv: '1' });
+      const preview = cli([...args, ...flags], { cv: '1' });
       assert.equal(preview.code, 0, route.command + ' ' + JSON.stringify(preview.out.error));
       assert.equal(preview.out.outcome, 'preview', route.command);
       assert.equal(preview.out.data.transmitted, false, route.command);
       assert.deepEqual(preview.requests, [], route.command);
     }
   }
+});
+
+test('abrir-inscripcion (GET /enviar.php) never fetches: a GET there can register an application too', () => {
+  const run = cli(['abrir-inscripcion', offer]);
+  assert.equal(run.code, 0, JSON.stringify(run.out.error));
+  assert.equal(run.out.data.transmitted, false);
+  assert.deepEqual(run.requests, []);
 });
 
 test('apply previews a saved form offline and only --send may post', () => {
@@ -64,15 +81,33 @@ test('apply previews a saved form offline and only --send may post', () => {
   assert.equal(cli([...args, '--dry-run', '--send']).code, 2);
 });
 
+function login(extra = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-http-'));
+  const file = join(dir, 'cookies.json');
+  writeFileSync(file, JSON.stringify(cookies));
+  const run = cli(['auth', 'login', '--cookie-file', file], { dir, ...extra });
+  assert.equal(run.code, 0, JSON.stringify(run.out));
+  return dir;
+}
+
+const cookies = [
+  { name: 'PHPSESSID', value: 'fake-session', domain: 'www.tecnoempleo.com', path: '/', secure: true, expires: -1 },
+  { name: 'te_sesion_token', value: 'fake-token', domain: '.www.tecnoempleo.com', path: '/', secure: true, expires: -1 },
+  { name: 'cf_clearance', value: 'fake-clearance', domain: '.tecnoempleo.com', path: '/', secure: true, expires: 4102444800 },
+  { name: 'unrelated', value: 'x', domain: '.example.com', path: '/', secure: true, expires: -1 },
+];
+const accountPage = pageHtml({ title: 'Seguimiento de Candidaturas - tecnoempleo', authenticated: true, mainLines: ['Mis candidaturas'] });
+
 test('registration preview can inspect a public offer without fetching either registration route', () => {
-  const form = { action: '/validacion_enviar.php', method: 'GET',
-    fields: [{ name: 'refer', type: 'hidden', value: '0123456789abcdefghij' },
-      { name: 'TK', type: 'hidden', value: 'synthetic' }] };
-  const run = cli(['validar-inscripcion', offer, '--live-form'], { tabs: [tab], page: { ...blank, forms: [form] } });
+  const dir = login();
+  const html = pageHtml({ title: 'Oferta', authenticated: true,
+    forms: [{ method: 'GET', action: '/validacion_enviar.php', fields: [
+      { name: 'refer', type: 'hidden', value: '0123456789abcdefghij' }, { name: 'TK', type: 'hidden', value: 'synthetic' }] }] });
+  const run = cli(['validar-inscripcion', offer, '--live-form'], { dir, http: { [new URL(offer).pathname]: { body: html } } });
   assert.equal(run.code, 0, JSON.stringify(run.out.error));
   assert.equal(run.out.data.first_step.path, '/validacion_enviar.php');
   assert.equal(run.out.data.registration_blocked, true);
-  assert.deepEqual(run.requests.filter(r => r.evaluate === 'page').map(r => [r.url, r.post]), [[offer, false]]);
+  assert.deepEqual(run.requests.filter(r => r.http).map(r => r.http), [new URL(offer).pathname]);
   assert.doesNotMatch(JSON.stringify(run.out), /synthetic/);
 });
 
@@ -96,64 +131,40 @@ test('usage error envelope, abbreviated flags rejected', () => {
   }
 });
 
-test('session error when Chrome is down, and a missing CV id is a usage error', () => {
+test('session error when there is no cookie file, and a missing CV id is a usage error', () => {
   const down = cli(['mi-cuenta']);
   assert.equal(down.code, 3);
   assert.equal(down.out.outcome, 'session');
-  const noCv = cli(['mis-cvs'], { tabs: [tab] });
+  const dir = login();
+  const noCv = cli(['mis-cvs'], { dir });
   assert.equal(noCv.code, 2);
   assert.match(noCv.out.error.message, /TECNOEMPLEO_CV_ID/);
-});
-
-test('403/429 stores a cool-down and stops the next command before it sends', () => {
-  const first = cli(['mi-cuenta'], { tabs: [tab], page: { status: 429, retryAfter: '120' } });
-  assert.equal(first.code, 5);
-  assert.equal(first.out.outcome, 'blocked');
-  assert.ok(existsSync(join(first.dir, 'tecnoempleo.backoff')));
-  const env = { ...process.env, XDG_RUNTIME_DIR: first.dir, TE_TABS: JSON.stringify([tab]) };
-  const again = spawnSync(process.execPath, ['--import', join(root, 'tests/guard.mjs'), join(root, 'tecnoempleo'), 'mi-cuenta'], { env, encoding: 'utf8' });
-  assert.equal(again.status, 5);
-});
-
-test('upstream failure is exit 4 with nothing written', () => {
-  const run = cli(['mi-cuenta'], { tabs: [tab], page: { transportError: true } });
-  assert.equal(run.code, 4);
-  assert.equal(run.out.outcome, 'unavailable');
-  assert.equal(run.out.error.write_happened, false);
+  assert.deepEqual(noCv.requests, []);
 });
 
 test('search parser on a synthetic result page', () => {
-  const page = { status: 200, authenticated: true, title: 'Ofertas', headings: ['2 Ofertas de empleo'], links: [], forms: [], text: '', facets: [], activePage: 1,
-    cards: [{ reference: 'abcdefghij0123456789', title: 'Desarrollador de ejemplo', path: '/desarrollador/angular/rf-abcdefghij0123456789', company: 'Empresa Ejemplo',
-      date: '01/11/2026', location: '100% remoto', role: 'Programador', salary: '30.000€', applied: false }] };
-  const run = cli(['buscar-ofertas', 'angular'], { tabs: [tab], page });
+  const dir = login();
+  const html = pageHtml({ title: 'Ofertas', mainLines: [],
+    forms: [], navLinks: [] }).replace('<main></main>',
+    '<h2>2 Ofertas de empleo</h2>' +
+    '<a name="rf-abcdefghij0123456789"></a><div><h3><a href="/desarrollador/angular/rf-abcdefghij0123456789">Desarrollador de ejemplo</a></h3>' +
+    '<a class="link-muted" href="/empresa/ejemplo">Empresa Ejemplo</a><div class="text-right">01/11/2026<br>100% remoto<br>Programador<br>30.000€</div></div>');
+  const run = cli(['buscar-ofertas', 'angular'], { dir, http: { '/ofertas-trabajo/': { body: html } } });
   assert.equal(run.code, 0, JSON.stringify(run.out.error));
   assert.equal(run.out.data.total, 2);
   assert.deepEqual(run.out.data.items[0], { reference: 'abcdefghij0123456789', title: 'Desarrollador de ejemplo', company: 'Empresa Ejemplo', date: '01/11/2026',
     location: '100% remoto', role: 'Programador', salary: '30.000€', applied: false, url: 'https://www.tecnoempleo.com/desarrollador/angular/rf-abcdefghij0123456789', remote: true });
 });
 
-test('doctor --live is exactly one account GET and never logs in', () => {
-  const reads = run => run.requests.filter(r => r.evaluate === 'page');
-  const ok = cli(['doctor', '--live'], { tabs: [tab], page: { ...blank, authenticated: true } });
+test('doctor --live is exactly one account GET and reports the session state', () => {
+  const dir = login();
+  const ok = cli(['doctor', '--live'], { dir, http: { '/profesionales/candidat.php': { body: pageHtml({ authenticated: true }) } } });
   assert.equal(ok.code, 0, JSON.stringify(ok.out.error));
-  assert.deepEqual(reads(ok).map(r => [r.url, r.post]), [['https://www.tecnoempleo.com/profesionales/candidat.php', false]]);
+  assert.deepEqual(ok.requests.filter(r => r.http).map(r => r.http), ['/profesionales/candidat.php']);
   assert.equal(ok.out.data.live.authenticated, true);
-  const out = cli(['doctor', '--live'], { tabs: [tab], page: { ...blank, authenticated: false } });
+  const out = cli(['doctor', '--live'], { dir, http: { '/profesionales/candidat.php': { body: pageHtml({ authenticated: false }) } } });
   assert.equal(out.code, 3);
-  assert.equal(reads(out).length, 1);
   assert.deepEqual(sent(out.requests), []);
-});
-
-test('--no-relogin turns an expired session into exit 3 without the autofill login', () => {
-  const expired = { ...tab, url: 'https://www.tecnoempleo.com/?finsesion=1' };
-  const run = cli(['--no-relogin', 'mis-candidaturas'], { tabs: [expired], page: blank });
-  assert.equal(run.code, 3);
-  assert.match(run.out.error.message, /--no-relogin/);
-  assert.deepEqual(run.requests.filter(r => r.evaluate), []);
-  const loggedOut = cli(['mis-candidaturas', '--no-relogin'], { tabs: [tab], page: { ...blank, authenticated: false } });
-  assert.equal(loggedOut.code, 3);
-  assert.equal(loggedOut.requests.filter(r => r.evaluate === 'page').length, 1);
 });
 
 test('drift --live reports a changed asset hash even when every literal is present', () => {
@@ -164,34 +175,48 @@ test('drift --live reports a changed asset hash even when every literal is prese
 });
 
 test('applications, CV and inbox reads on synthetic pages', () => {
-  const applications = { ...blank, activePage: 1,
-    links: [{ path: '/profesionales/leeroff5.php?refer=synthetic0000000000001', label: 'Desarrollador de ejemplo' },
+  const dir = login();
+  const applicationsHtml = pageHtml({ authenticated: true,
+    navLinks: [{ path: '/profesionales/leeroff5.php?refer=synthetic0000000000001', label: 'Desarrollador de ejemplo' },
       { path: '/profesionales/segui.php?pagina=2', label: '2' }],
-    text: 'Mis candidaturas\nDesarrollador de ejemplo\nEmpresa Ejemplo\nEn proceso\n01/11/2026' };
-  const list = cli(['mis-candidaturas'], { tabs: [tab], page: applications });
+    mainLines: ['Mis candidaturas', 'Desarrollador de ejemplo', 'Empresa Ejemplo', 'En proceso', '01/11/2026'] });
+  const list = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { body: applicationsHtml } } });
   assert.equal(list.code, 0, JSON.stringify(list.out.error));
   assert.deepEqual(list.out.data.items.map(({ detail, ...item }) => item),
     [{ reference: 'synthetic0000000000001', title: 'Desarrollador de ejemplo', company: 'Empresa Ejemplo', external: false, status: 'En proceso' }]);
   assert.equal(list.out.data.next_url, '/profesionales/segui.php?pagina=2');
-  const cvPage = { ...blank, title: 'Mi CV', links: [{ path: '/profesionales/ajax_controller/modal_idiomas.php?idversion_curri=1&cmd_accion=cargar', label: 'Idiomas' }],
-    forms: [{ id: 'cv', method: 'POST', action: '/profesionales/curriculum.php', fields: [{ name: 'idversion_curri', type: 'hidden', value: '1', label: '', required: false, maximum: null }, { name: 'titulo', type: 'text', value: 'Perfil de ejemplo', label: 'Título', required: false, maximum: null }] }] };
-  const cv = cli(['mis-cvs'], { tabs: [tab], page: cvPage, cv: '1' });
+
+  const cvHtml = pageHtml({ title: 'Mi CV', authenticated: true,
+    navLinks: [{ path: '/profesionales/ajax_controller/modal_idiomas.php?idversion_curri=1&cmd_accion=cargar', label: 'Idiomas' }],
+    forms: [{ id: 'cv', method: 'POST', action: '/profesionales/curriculum.php', fields: [
+      { name: 'idversion_curri', type: 'hidden', value: '1' }, { name: 'titulo', type: 'text', value: 'Perfil de ejemplo' }] }] });
+  const cv = cli(['mis-cvs'], { dir, cv: '1', http: { '/profesionales/curriculum.php': { body: cvHtml } } });
   assert.equal(cv.code, 0, JSON.stringify(cv.out.error));
   assert.deepEqual(cv.out.data.editors, [{ editor: 'idiomas', urls: ['/profesionales/ajax_controller/modal_idiomas.php?idversion_curri=1&cmd_accion=cargar'], items: [] }]);
-  const repeated = { ...cvPage, links: ['', '&idtecno=7&cmd_accion=cargar', '&idtecno=8&cmd_accion=cargar', '&idtecno=8&cmd_accion=cargar']
-    .map(rest => ({ path: '/profesionales/ajax_controller/modal_tecnologias.php?idversion_curri=1' + rest, label: rest ? 'Modificar esta tecnología' : 'Añadir' })) };
-  assert.deepEqual(cli(['mis-cvs'], { tabs: [tab], page: repeated, cv: '1' }).out.data.editors, [{ editor: 'tecnologias',
+  assert.equal(cv.out.data.forms[0].fields.find(field => field.name === 'titulo').value, 'Perfil de ejemplo');
+
+  const repeatedHtml = pageHtml({ title: 'Mi CV', authenticated: true,
+    navLinks: ['', '&idtecno=7&cmd_accion=cargar', '&idtecno=8&cmd_accion=cargar', '&idtecno=8&cmd_accion=cargar']
+      .map(rest => ({ path: '/profesionales/ajax_controller/modal_tecnologias.php?idversion_curri=1' + rest, label: rest ? 'Modificar esta tecnología' : 'Añadir' })) });
+  const repeated = cli(['mis-cvs'], { dir, cv: '1', http: { '/profesionales/curriculum.php': { body: repeatedHtml } } });
+  assert.deepEqual(repeated.out.data.editors, [{ editor: 'tecnologias',
     urls: ['/profesionales/ajax_controller/modal_tecnologias.php?idversion_curri=1'],
     items: ['7', '8'].map(id => ({ id, url: '/profesionales/ajax_controller/modal_tecnologias.php?idversion_curri=1&idtecno=' + id + '&cmd_accion=cargar' })) }]);
-  assert.equal(cv.out.data.forms[0].fields.find(field => field.name === 'titulo').value, 'Perfil de ejemplo');
-  const inbox = cli(['mensajes-con-empresas'], { tabs: [tab], page: { ...blank, title: 'Mensajes', headings: ['Mensajes'], text: 'Empresa Ejemplo\nHola, gracias por tu candidatura' } });
+
+  const inboxHtml = pageHtml({ title: 'Mensajes', authenticated: true, mainLines: ['Empresa Ejemplo', 'Hola, gracias por tu candidatura'] });
+  const inbox = cli(['mensajes-con-empresas'], { dir, http: { '/profesionales/mensajesp.php': { body: inboxHtml } } });
   assert.equal(inbox.code, 0, JSON.stringify(inbox.out.error));
   assert.deepEqual([inbox.out.data.title, inbox.out.data.text, inbox.out.data.items, inbox.out.data.count], ['Mensajes', 'Empresa Ejemplo\nHola, gracias por tu candidatura', null, null]);
-  const empty = cli(['mensajes-con-empresas'], { tabs: [tab], page: { ...blank, text: 'Actualmente no tienes ningún mensaje en esta sección o filtro.' } });
+
+  const emptyHtml = pageHtml({ title: 'Mensajes', authenticated: true, mainLines: ['Actualmente no tienes ningún mensaje en esta sección o filtro.'] });
+  const empty = cli(['mensajes-con-empresas'], { dir, http: { '/profesionales/mensajesp.php': { body: emptyHtml } } });
   assert.deepEqual([empty.out.data.items, empty.out.data.count], [[], 0]);
   assert.equal(empty.out.warnings, undefined);  // the empty state is not drift
-  const one = cli(['mensajes-con-empresas'], { tabs: [tab], page: { ...blank, text: 'Empresa Ejemplo', links: [{ path: '/profesionales/mensajesp.php?id=5', label: 'Empresa Ejemplo' }] } });
+
+  const oneHtml = pageHtml({ title: 'Mensajes', authenticated: true, navLinks: [{ path: '/profesionales/mensajesp.php?id=5', label: 'Empresa Ejemplo' }], mainLines: ['Empresa Ejemplo'] });
+  const one = cli(['mensajes-con-empresas'], { dir, http: { '/profesionales/mensajesp.php': { body: oneHtml } } });
   assert.deepEqual([one.out.data.items, one.out.data.count], [[{ id: '5', label: 'Empresa Ejemplo', url: 'https://www.tecnoempleo.com/profesionales/mensajesp.php?id=5' }], 1]);
+
   for (const run of [list, cv, inbox]) assert.deepEqual(sent(run.requests), []);
 });
 
@@ -208,10 +233,11 @@ test('applications without a status badge parse, and the last card stops at the 
   cards[2].push('Recibir ofertas similares');
   cards[3].push('Leído:', '02/11/2026', 'Recibir ofertas similares', '+ Info del proceso');
   const footer = ['Resultado: 7-10 de 10 Candidaturas', 'Certificado Búsqueda Activa de Empleo', 'Que D/ Nombre Ejemplo, con NIF/NIE DOCUMENTO-DE-PRUEBA'];
-  const page = { ...blank, activePage: 2,
-    links: [1, 2, 3, 4].map(n => ({ path: '/profesionales/leeroff5.php?refer=synthetic000000000000' + n, label: `Oferta ${n}` })),
-    text: ['Mis candidaturas', ...cards.flat(), ...footer, 'Oferta 1'].join('\n') };  // the print table repeats titles after the footer
-  const run = cli(['mis-candidaturas', '--page', '2'], { tabs: [tab], page });
+  const lines = ['Mis candidaturas', ...cards.flat(), ...footer, 'Oferta 1'];  // the print table repeats titles after the footer
+  const html = pageHtml({ authenticated: true,
+    navLinks: [1, 2, 3, 4].map(n => ({ path: '/profesionales/leeroff5.php?refer=synthetic000000000000' + n, label: `Oferta ${n}` })),
+    mainLines: lines });
+  const run = cli(['mis-candidaturas', '--page', '2'], { dir: login(), http: { '/profesionales/segui.php': { body: html } } });
   assert.equal(run.code, 0, JSON.stringify(run.out.error));
   assert.deepEqual(run.out.data.items.map(item => [item.title, item.company, item.external, item.status]), [
     ['Oferta 1', 'Empresa A', false, 'En proceso'],
@@ -219,7 +245,6 @@ test('applications without a status badge parse, and the last card stops at the 
     ['Oferta 3', 'Empresa C', true, null],
     ['Oferta 4', 'Empresa D', false, null]]);
   assert.ok(!run.out.data.items[3].detail.some(line => /Resultado|NIF/.test(line)), 'the last card must not swallow the footer');
-  // a missing badge is an optional-field warning at most, never drift (exit 4)
   assert.ok((run.out.warnings || []).every(warning => /\.status$|next_url$/.test(warning.field)), JSON.stringify(run.out.warnings));
 });
 
@@ -240,7 +265,6 @@ test('the published candidate examples use fictional references and optional loc
   const configured = cli(['doctor'], { config }).out.data;
   assert.equal(configured.config.exists, true);
   assert.equal(configured.config.TECNOEMPLEO_CV_ID, false);
-  assert.equal(configured.cdp.port, 9222);
 });
 
 test('every command has non-empty help', () => {
@@ -257,44 +281,60 @@ test('the guard blocks sockets', async () => {
   assert.throws(() => new net.Socket().connect(443, '192.0.2.1'), /network blocked/);
 });
 
-test('settings come from the environment, then the config file, then the default', () => {
-  const config = '# comment\nTECNOEMPLEO_CDP_PORT=9333\nTECNOEMPLEO_CV_ID="42"\n';
+test('settings come from the environment (where to look), then the config file, then the default', () => {
+  const config = '# comment\nTECNOEMPLEO_CV_ID="42"\n';
   const fromFile = cli(['--json', 'doctor'], { config, cv: '' }).out.data;
   assert.equal(fromFile.config.exists, true);
   assert.equal(fromFile.config.TECNOEMPLEO_CV_ID, true);
-  const run = (env) => JSON.parse(spawnSync(process.execPath, ['--import', join(root, 'tests/guard.mjs'), join(root, 'tecnoempleo'), '--json', 'doctor'], { env, encoding: 'utf8' }).stdout).data;
   const dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-cfg-'));
   mkdirSync(join(dir, 'tecnoempleo-cli'), { recursive: true }); writeFileSync(join(dir, 'tecnoempleo-cli/config'), config);
+  const run = env => JSON.parse(spawnSync(process.execPath, ['--import', join(root, 'tests/guard.mjs'), join(root, 'tecnoempleo'), '--json', 'doctor'], { env, encoding: 'utf8' }).stdout).data;
   const base = { PATH: process.env.PATH, HOME: dir, XDG_RUNTIME_DIR: dir, XDG_CONFIG_HOME: dir };
-  assert.equal(run(base).cdp.port, 9333);
-  assert.equal(run({ ...base, TECNOEMPLEO_CDP_PORT: '9444' }).cdp.port, 9444);
-  assert.equal(run({ ...base, XDG_CONFIG_HOME: join(dir, 'none') }).cdp.port, 9222);
+  assert.equal(run(base).config.TECNOEMPLEO_CV_ID, true);
+  assert.equal(run({ ...base, TECNOEMPLEO_CV_ID: '' }).config.TECNOEMPLEO_CV_ID, true);
+  assert.equal(run({ ...base, XDG_CONFIG_HOME: join(dir, 'none') }).config.exists, false);
 });
 
 const formPreviews = ['guardar-alertas', 'guardar-boletin-y-avisos', 'guardar-perfil-publico', 'guardar-permisos-de-impresion',
   'guardar-carta-de-presentacion', 'mover-candidaturas', 'enviar-opinion', 'gestionar-candidaturas-espontaneas',
   'solicitar-copia-de-datos', 'enviar-oferta-a-un-amigo', 'enviar-oferta-mas-tarde'];
+// Each of the first nine POSTs back to the page it reads; the last two live on the offer page itself.
+const formPreviewPaths = {
+  'guardar-alertas': '/profesionales/alertas.php', 'guardar-boletin-y-avisos': '/profesionales/newsletter.php',
+  'guardar-perfil-publico': '/profesionales/conf_perfil_publico.php', 'guardar-permisos-de-impresion': '/profesionales/imper.php',
+  'guardar-carta-de-presentacion': '/profesionales/carta_de_presentacion.php', 'mover-candidaturas': '/profesionales/segui.php',
+  'enviar-opinion': '/profesionales/encuesta.php', 'gestionar-candidaturas-espontaneas': '/profesionales/verenvios.php',
+  'solicitar-copia-de-datos': '/profesionales/exportacion-datos-xml.php',
+  'enviar-oferta-a-un-amigo': new URL(offer).pathname, 'enviar-oferta-mas-tarde': new URL(offer).pathname,
+};
+// enviar-oferta-a-un-amigo's form lives ON the offer page but posts to its own route, not back to the offer.
+const formPreviewActions = { 'enviar-oferta-a-un-amigo': '/enviar-amigo.php' };
+const formPreviewHtml = {};
+for (const command of formPreviews) {
+  const path = formPreviewPaths[command];
+  const own = { method: 'POST', action: formPreviewActions[command] ?? path, fields: [{ name: 'campo', type: 'text', value: '' }] };
+  if (command === 'guardar-alertas') own.fields.push({ name: 'boton', type: 'submit', value: 'Guardar' });
+  const existing = formPreviewHtml[path] ? JSON.parse(formPreviewHtml[path]) : null;
+  const forms = existing ? [...existing, own] : [own];
+  formPreviewHtml[path] = JSON.stringify(forms);
+}
+for (const path in formPreviewHtml) formPreviewHtml[path] = pageHtml({ authenticated: true, forms: JSON.parse(formPreviewHtml[path]) });
 
 test('non-CV form previews are offline from the shipped sample; only --live-form reads the page', () => {
   for (const command of formPreviews) {
     const args = [command, ...(manifest.routes.find(r => r.command === command).handler === 'offer-preview' ? [offer] : []), '--dry-run',
-      ...(command === 'guardar-alertas' ? ['--control', 'boton'] : [])];  // that page has two forms, as live
-    const run = cli(args, { tabs: [tab], page: blank, cv: '1' });
+      ...(command === 'guardar-alertas' ? ['--control', 'boton'] : [])];
+    const run = cli(args, { cv: '1' });
     assert.equal(run.code, 0, command + ' ' + JSON.stringify(run.out.error));
     assert.equal(run.out.outcome, 'preview', command);
     assert.equal(run.out.data.source, 'shipped_sample', command);
-    assert.deepEqual(run.requests, [], command);  // no tab list, no page read, no socket
-    const live = cli([...args, '--live-form'], { tabs: [tab], page: blank, cv: '1' });
-    assert.equal(live.requests.filter(r => r.evaluate === 'page').length, 1, command);
+    assert.deepEqual(run.requests, [], command);
+    const path = formPreviewPaths[command];
+    const live = cli([...args, '--live-form'], { dir: login(), cv: '1', http: { [path]: { body: formPreviewHtml[path] } } });
+    assert.equal(live.code, 0, command + ' ' + JSON.stringify(live.out.error));
+    assert.deepEqual(live.requests.filter(r => r.http).map(r => r.http), [path], command);
     assert.deepEqual(sent(live.requests), [], command);
   }
-});
-
-test('a challenge tab found before any request still writes the durable cool-down', () => {
-  const challenged = { ...tab, title: 'Just a moment...' };
-  const run = cli(['doctor', '--live'], { tabs: [challenged], page: blank });
-  assert.equal(run.code, 5);
-  assert.ok(existsSync(join(run.dir, 'tecnoempleo.backoff')));
 });
 
 test('preview command help explains --form-file, --fields, --control and --live-form', () => {
@@ -332,130 +372,68 @@ test('api COMMAND and the old top-level name run the same command', () => {
   }
 });
 
-test('all six public commands read recorded pages in an expired tab without logging in', () => {
-  const expired = { ...tab, url: 'https://www.tecnoempleo.com/?finsesion=1' };
-  const company = 'https://www.tecnoempleo.com/example/re-1234';
-  for (const args of [
-    ['buscar-ofertas', 'angular'], ['buscar-empleo'], ['ofertas-por-tecnologia', 'angular'],
-    ['ultimas-ofertas'], ['ver-oferta', offer], ['ver-empresa', company],
+test('a Cloudflare challenge, by title or by redirect, saves a cooldown without retrying', () => {
+  const titleChallenge = pageHtml({ title: 'Just a moment...' });
+  for (const [path, reply] of [
+    ['/ultimas-ofertas-de-empleo.php', { body: titleChallenge }],
+    ['/ofertas-trabajo/', { status: 302, headers: { location: '/cdn-cgi/challenge-platform/example' } }],
   ]) {
-    const recorded = JSON.parse(readFileSync(join(root, 'fixtures/outputs', args[0] + '.json'))).data;
-    const page = { ...blank, authenticated: false, ...Object.fromEntries(
-      ['title', 'headings', 'text'].filter(key => key in recorded).map(key => [key, recorded[key]])),
-      cards: args[0] === 'buscar-ofertas' ? recorded.items.map(({ url, remote, ...item }) =>
-        ({ ...item, path: new URL(url).pathname })) : [],
-      links: args[0] === 'ofertas-por-tecnologia' ? recorded.items.map(item =>
-        ({ path: new URL(item.url).pathname, label: item.title })) : [],
-      ...(args[0] === 'buscar-empleo' && { facets: Object.values(recorded.facets).flat() }),
-    };
-    for (const flags of [[], ['--no-relogin']]) {
-      const run = cli([...flags, ...args], { tabs: [expired], page, renew: true });
-      assert.equal(run.code, 0, args[0] + ' ' + JSON.stringify(run.out.error));
-      assert.equal(run.requests.filter(r => r.evaluate === 'page').length, 1);
-      assert.equal(run.requests.filter(r => /^(Page|Input)\./.test(r.method)).length, 0);
-    }
+    const dir = login();
+    const command = path === '/ofertas-trabajo/' ? ['buscar-ofertas', 'angular'] : ['ultimas-ofertas'];
+    const run = cli(command, { dir, http: { [path]: reply } });
+    assert.equal(run.code, 5, JSON.stringify(run.out));
+    assert.equal(run.out.outcome, 'blocked');
+    assert.ok(Number(readFileSync(join(dir, 'tecnoempleo.backoff'), 'utf8')) > Date.now());
+    assert.deepEqual(run.requests.filter(r => r.http).map(r => r.http), [path]);
   }
 });
 
-test('recorded public challenge and opaque redirects save a cooldown without retrying', () => {
-  const capture = JSON.parse(readFileSync(join(root, 'fixtures/acceso-candidatos.json'))).last_native_attempt;
-  for (const page of [
-    { status: capture.http, challenged: capture.challenge },
-    { status: 200, title: 'Just a moment…', redirected: true },
-    { status: 200, title: 'Security verification', redirected: true },
-    { redirected: true },
-    { redirected: true, networkRedirect: { statusCode: 302, headers: {
-      Location: '/cdn-cgi/challenge-platform/example', 'Retry-After': '120',
-    } } },
-    { redirected: true, networkRedirect: { statusCode: 302, headers: {
-      Location: '/ofertas-trabajo/?te=typescript', 'CF-Mitigated': 'challenge',
-    } } },
-  ]) {
-    for (const args of [['ultimas-ofertas'], ['buscar-ofertas', 'angular']]) {
-      const run = cli(args, { tabs: [tab], page, renew: true });
-      assert.equal(run.code, 5, JSON.stringify(run.out));
-      assert.equal(run.out.outcome, 'blocked');
-      assert.ok(Number(readFileSync(join(run.dir, 'tecnoempleo.backoff'), 'utf8')) > Date.now());
-      assert.equal(run.requests.filter(r => r.evaluate === 'page').length, 1);
-      assert.equal(run.requests.filter(r => /^(Page|Input)\./.test(r.method)).length, 0);
-    }
-  }
-});
-
-test('public redirects distinguish a suggested search keyword from an unexpected destination', () => {
-  const redirect = Location => ({ redirected: true, networkRedirect: { statusCode: 302, headers: { Location } } });
-  const suggestion = cli(['buscar-ofertas', 'angular'], { tabs: [tab], page: redirect('/ofertas-trabajo/?te=typescript') });
+test('a search redirect to a suggested keyword is not a challenge; an unrelated redirect is unavailable, not blocked', () => {
+  const dir = login();
+  const suggestion = cli(['buscar-ofertas', 'angular'], { dir,
+    http: { '/ofertas-trabajo/': { status: 302, headers: { location: '/ofertas-trabajo/?te=typescript' } } } });
   assert.equal(suggestion.code, 0, JSON.stringify(suggestion.out));
   assert.equal(suggestion.out.data.redirected, true);
-  for (const page of [redirect('/enviar.php'), { status: 401 }]) {
-    const unexpected = cli(['buscar-ofertas', 'angular'], { tabs: [tab], page, renew: true });
-    assert.equal(unexpected.code, 4);
-    assert.equal(unexpected.out.outcome, 'unavailable');
-    assert.equal(unexpected.requests.filter(r => r.evaluate === 'page').length, 1);
-    assert.ok(unexpected.requests.filter(r => r.url).every(r => !r.url.includes('/enviar.php')));
-    assert.equal(unexpected.requests.filter(r => /^(Page|Input)\./.test(r.method)).length, 0);
-  }
+  const unexpected = cli(['buscar-ofertas', 'angular'], { dir: login(),
+    http: { '/ofertas-trabajo/': { status: 302, headers: { location: '/enviar.php' } } } });
+  assert.equal(unexpected.code, 4);
+  assert.equal(unexpected.out.outcome, 'unavailable');
+  assert.ok(unexpected.requests.filter(r => r.http).every(r => r.http !== '/enviar.php'));
 });
 
-test('session advice recovers a guarded expired read after one renewal', () => {
-  const pages = [{ status: 401 }, blank];
-  const stopped = cli(['mi-cuenta', '--no-relogin'], { tabs: [tab], pages, renew: true });
-  assert.equal(stopped.code, 3);
-  assert.equal(stopped.out.error.http, 401);
-  assert.match(stopped.out.error.next_step, /Repeat without --no-relogin/);
-  assert.equal(stopped.requests.filter(r => r.evaluate === 'page').length, 1);
-  const recovered = cli(['mi-cuenta'], { tabs: [tab], pages, renew: true });
-  assert.equal(recovered.code, 0, JSON.stringify(recovered.out));
-  assert.equal(recovered.requests.filter(r => r.evaluate === 'page').length, 2);
-  assert.equal(recovered.requests.filter(r => r.method === 'Page.navigate').length, 1);
-});
-
-test('403, 429 and a challenge stop immediately with a durable cooldown and truthful advice', () => {
-  for (const page of [{ status: 403 }, { status: 429, retryAfter: '120' }, { status: 200, challenged: true }]) {
-    const run = cli(['mi-cuenta'], { tabs: [tab], page });
-    assert.equal(run.code, 5, JSON.stringify(page));
+test('403, 429 and a response-header challenge all stop immediately with a durable cooldown', () => {
+  for (const reply of [{ status: 403 }, { status: 429, headers: { 'retry-after': '120' } }, { status: 200, headers: { 'cf-mitigated': 'challenge' } }]) {
+    const dir = login();
+    const run = cli(['mi-cuenta'], { dir, http: { '/profesionales/candidat.php': reply } });
+    assert.equal(run.code, 5, JSON.stringify(reply));
     assert.equal(run.out.error.write_happened, false);
     assert.match(run.out.error.next_step, /Wait out the challenge, rate limit, cooldown/);
-    assert.ok(existsSync(join(run.dir, 'tecnoempleo.backoff')));
-    assert.equal(run.requests.filter(r => r.evaluate === 'page').length, 1);
+    assert.ok(existsSync(join(dir, 'tecnoempleo.backoff')));
   }
 });
 
-test('network and drift envelopes name the recovery and failing field', () => {
-  const network = cli(['mi-cuenta'], { tabs: [tab], page: { transportError: true } });
+test('a dead network names checking it; drift stays offline-clean', () => {
+  const dir = login();
+  const network = cli(['mi-cuenta'], { dir, http: {} });  // no matching path: the fetch fake refuses
   assert.equal(network.code, 4);
   assert.match(network.out.error.next_step, /Check your network/);
-  assert.equal(cli(['mi-cuenta'], { tabs: [tab], page: blank }).code, 0);
-  const changed = cli(['mi-cuenta', '--soft-drift'], { tabs: [tab], page: { ...blank, headings: null } });
-  assert.equal(changed.code, 4);
-  assert.equal(changed.out.outcome, 'drift');
-  assert.equal(changed.out.error.write_happened, false);
-  assert.deepEqual(changed.out.error.details, { command: 'mi-cuenta', field: 'page.headings' });
-  assert.match(changed.out.error.next_step, /tecnoempleo drift/);
+  assert.equal(cli(['mi-cuenta'], { dir, http: { '/profesionales/candidat.php': { body: accountPage } } }).code, 0);
   assert.equal(cli(['drift']).code, 0);
 });
 
 test('optional response fields warn in the exit-0 envelope in both default and compatibility mode', () => {
+  const html = pageHtml({ title: 'Oferta' });  // no company link: data.company_url stays absent, an optional-field warning
   for (const flags of [[], ['--soft-drift']]) {
-    const run = cli(['ver-oferta', offer, ...flags], { tabs: [tab], page: blank });
-    assert.equal(run.code, 0);
+    const dir = login();
+    const run = cli(['ver-oferta', offer, ...flags], { dir, http: { [new URL(offer).pathname]: { body: html } } });
+    assert.equal(run.code, 0, JSON.stringify(run.out.error));
     assert.equal(run.out.data.reference, '0123456789abcdefghij');
     assert.ok(run.out.warnings.some(warning => warning.code === 'drift' &&
       warning.command === 'ver-oferta' && warning.field === 'data.company_url'));
   }
 });
 
-test('live selftest names the command and the field in a drift row', () => {
-  const run = cli(['--json', 'selftest', '--live'], {
-    tabs: [tab], page: { ...blank, headings: null }, guardChildren: true,
-  });
-  assert.equal(run.code, 4);
-  assert.deepEqual(run.out.error.details.rows[0], {
-    command: 'buscar-ofertas', status: 'fail', reason: 'drift', field: 'page.headings',
-  });
-});
-
-test('selftest works offline and never opens Chrome', () => {
+test('selftest works offline and never opens a connection', () => {
   const run = cli(['--json', 'selftest']);
   assert.equal(run.code, 0, JSON.stringify(run.out));
   assert.equal(run.out.data.mode, 'offline');
@@ -512,35 +490,16 @@ test('screening preview builds a saved native POST offline and redacts the token
 });
 
 test('live selftest reports a challenge and stops before any other request', () => {
-  const run = cli(['--json', 'selftest', '--live'], {
-    tabs: [tab], page: { status: 429, retryAfter: '120' }, guardChildren: true,
-  });
+  const dir = login();
+  const run = cli(['--json', 'selftest', '--live'], { dir, http: { '/ofertas-trabajo/': { status: 429, headers: { 'retry-after': '120' } } } });
   assert.equal(run.code, 4, JSON.stringify(run.out));
   assert.deepEqual(run.out.error.details.rows[0], { command: 'buscar-ofertas', status: 'fail', reason: 'blocked' });
   assert.equal(run.out.error.details.rows.find(row => row.command === 'ver-cuestionario').status, 'n.a.');
-  assert.equal(run.requests.filter(r => r.evaluate === 'page').length, 1);
+  assert.deepEqual(run.requests.filter(r => r.http).map(r => r.http), ['/ofertas-trabajo/']);
   assert.deepEqual(sent(run.requests), []);
 });
 
-// --- HTTP transport: cookies imported once, page reads without Chrome (Chrome is down in these runs: no TE_TABS) ---
-
-const cookies = [
-  { name: 'PHPSESSID', value: 'fake-session', domain: 'www.tecnoempleo.com', path: '/', secure: true, expires: -1 },
-  { name: 'te_sesion_token', value: 'fake-token', domain: '.www.tecnoempleo.com', path: '/', secure: true, expires: -1 },
-  { name: 'cf_clearance', value: 'fake-clearance', domain: '.tecnoempleo.com', path: '/', secure: true, expires: 4102444800 },
-  { name: 'unrelated', value: 'x', domain: '.example.com', path: '/', secure: true, expires: -1 },
-];
-const accountPage = '<html><head><title>Seguimiento de Candidaturas - tecnoempleo</title></head><body><main><h1>Mis candidaturas</h1>' +
-  '<a href="/profesionales/sessionabandon.php">Salir</a></main></body></html>';
-
-function login(extra = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-http-'));
-  const file = join(dir, 'cookies.json');
-  writeFileSync(file, JSON.stringify(cookies));
-  const run = cli(['auth', 'login', '--cookie-file', file], { dir, ...extra });
-  assert.equal(run.code, 0, JSON.stringify(run.out));
-  return dir;
-}
+// --- HTTP transport: cookies imported once, every page read and write over plain HTTP ---
 
 test('auth login keeps only Tecnoempleo cookies in a private file and never prints a value', () => {
   const dir = login();
@@ -556,7 +515,7 @@ test('auth login keeps only Tecnoempleo cookies in a private file and never prin
   assert.equal(cli(['auth', 'login'], { dir }).code, 2);
 });
 
-test('a read over HTTP sends the jar cookies, needs no Chrome and stores a rotated session cookie', () => {
+test('a read over HTTP sends the jar cookies and stores a rotated session cookie', () => {
   const dir = login();
   const run = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { body: accountPage,
     setCookie: ['PHPSESSID=rotated; Path=/; Secure; HttpOnly'] } } });
@@ -569,11 +528,10 @@ test('a read over HTTP sends the jar cookies, needs no Chrome and stores a rotat
   assert.doesNotMatch(read.cookie, /x$/);
   assert.match(read.agent, /Chrome\//);
   assert.equal(read.redirect, 'manual');
-  assert.deepEqual(run.requests.filter(r => r.fetch && r.fetch.startsWith('http://127.0.0.1')), []);
   assert.match(readFileSync(join(dir, 'tecnoempleo-cli/cookies.json'), 'utf8'), /"value":"rotated"/);
 });
 
-test('HTTP: a POST (the help search) goes over HTTP with the jar cookies and an Origin header, never through Chrome', () => {
+test('HTTP: a POST (the help search) goes over HTTP with the jar cookies and an Origin header', () => {
   const dir = login();
   const page = '<html><head><title>Ayuda</title></head><body><main><form action="/ayuda.php" method="post"><input name="pclave"><input type="submit" name="buscar" value="Buscar"></form><p>respuesta</p></main></body></html>';
   const run = cli(['buscar-en-ayuda', 'curriculum'], { dir, http: { '/ayuda.php': { body: page } } });
@@ -585,7 +543,6 @@ test('HTTP: a POST (the help search) goes over HTTP with the jar cookies and an 
   assert.match(post.body, /buscar=Buscar/);
   assert.equal(post.origin, 'https://www.tecnoempleo.com');
   assert.match(post.cookie, /PHPSESSID=fake-session/);
-  assert.deepEqual(run.requests.filter(r => r.fetch && r.fetch.startsWith('http://127.0.0.1')), []);
 });
 
 test('HTTP: an expired session cannot sign in alone and says why (login sits behind a managed challenge)', () => {
@@ -606,24 +563,9 @@ test('HTTP: a Cloudflare challenge stops with a saved cooldown and no retry', ()
   assert.equal(cli(['mis-candidaturas'], { dir, http }).out.error.message, 'Tecnoempleo cooldown is active.');
 });
 
-test('HTTP: an expired session with --no-relogin is exit 3 and never opens Chrome', () => {
-  const dir = login();
-  const run = cli(['--no-relogin', 'mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { status: 302, headers: { location: '../finsesion.php?r=c' } } } });
-  assert.equal(run.code, 3);
-  assert.deepEqual(run.requests.filter(r => r.fetch && r.fetch.startsWith('http://127.0.0.1')), []);
-});
+// --- chaos matrix on the HTTP transport: every row ends in its exit code, never a false ok ---
 
-test('TECNOEMPLEO_TRANSPORT=chrome keeps the Chrome transport even with a cookie file', () => {
-  const dir = login();
-  const run = cli(['mis-candidaturas'], { dir, tabs: [tab], page: blank, config: 'TECNOEMPLEO_TRANSPORT=chrome\n' });
-  assert.equal(run.code, 0, JSON.stringify(run.out.error));
-  assert.equal(run.requests.filter(r => r.http).length, 0);
-  assert.equal(run.requests.filter(r => r.evaluate === 'page').length, 1);
-});
-
-// --- chaos matrix on the HTTP transport (the Chrome transport's rows are above): every row ends in its exit code, never a false ok ---
-
-test('chaos HTTP: an expired session with the autofill login and Chrome gone is exit 3, not ok', () => {
+test('chaos HTTP: an expired session with no self sign-in route is exit 3, not ok', () => {
   const dir = login();
   const run = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { status: 302, headers: { location: '../finsesion.php?r=c' } } } });
   assert.equal(run.code, 3, JSON.stringify(run.out));

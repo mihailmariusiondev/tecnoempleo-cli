@@ -4,7 +4,7 @@ import { runSelftest } from './selftest.mjs';
 import { createHash } from 'node:crypto';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { browserSession, cdpPort, CliError, configFile, cookieNames, dropCookies, httpMode, importCookies, jarFile, loadedApplicationForms, origin, runtime, session, setting } from './browser.mjs';
+import { browserSession, CliError, configFile, cookieNames, dropCookies, importCookies, jarFile, origin, runtime, setting } from './browser.mjs';
 
 const inventory = JSON.parse(await readFile(new URL('./fixtures/manifest.json', import.meta.url), 'utf8'));
 const nativeCommands = Object.fromEntries(inventory.routes.map(entry => [entry.command, entry]));
@@ -31,7 +31,7 @@ const commands = {
   application: ['REFERENCE', 'Read one application’s status and history.'],
   inbox: ['', 'Read the employer message inbox.'],
   profile: ['[--cv N]', 'Read the CV or one of the editor links returned by the CV.'],
-  apply: ['OFFER_URL [--form-file FILE | --form-out FILE] [--answers-file FILE] [--fields FILE] [--cv N] [--dry-run | --send]', 'Preview a native application or send it after approval.'],
+  apply: ['OFFER_URL --form-file FILE [--answers-file FILE] [--fields FILE] [--cv N] [--dry-run | --send]', 'Preview a native application or send it after approval.'],
   screening: ['--url-file FILE [--fields FILE] [--submit NAME] [--form-file FILE | --live-form] [--dry-run]', 'Preview an existing screening form without answering it on the site.'],
 };
 const string = { type: 'string' };
@@ -41,7 +41,7 @@ const options = {
   search: { filter: list, page: string, limit: string },
   applications: { page: string, filter: list, limit: string },
   profile: { cv: string },
-  apply: { fields: string, cv: string, 'form-file': string, 'form-out': string, 'answers-file': string, 'dry-run': flag, send: flag },
+  apply: { fields: string, cv: string, 'form-file': string, 'answers-file': string, 'dry-run': flag, send: flag },
   screening: { 'url-file': string, fields: string, submit: string, 'dry-run': flag, 'live-form': flag, 'form-file': string },
 };
 const credential = /password|passw|secret|token|csrf|xsrf|auth|session|captcha|nonce|challenge|cookie|^hmac$|^signature$|^tk$/i;
@@ -82,9 +82,8 @@ const nativeSpecs = {
 const optionHelp = {
   'dry-run': 'Preview only: build the request or show the route; send nothing',
   send: 'Send the application once for real; needs the user\'s approval of the exact text',
-  'form-file': 'Preview against a native form JSON you saved before (offline), e.g. from apply --form-out',
-  'live-form': 'Read the current form through Chrome instead of the offline preview; never submit it',
-  'form-out': 'Save the final application form already loaded in Chrome to this new file (offline)',
+  'form-file': 'Preview against a native application form JSON (offline).',
+  'live-form': 'Read the current form over HTTP instead of the offline preview; never submit it',
   fields: 'JSON file {"field": "value" | ["values"]} with the values to put in the form; unknown or read-only fields are refused',
   control: 'Name of the submit button or field that picks the form when the page has several',
   submit: 'Name of the submit button to use when the form has several',
@@ -116,7 +115,7 @@ const tasks = {
     'mis-candidaturas': 'List my applications and their status (page with --page; next_url null at the end). For archived applications use historial-de-candidaturas.',
     'informacion-del-proceso': 'One application\'s status and history by its 20-character reference.',
     'historial-de-candidaturas': 'Show my older applications history (archived applications).',
-    'apply': 'Prepare an application: --form-out saves the final form already loaded in Chrome, --form-file previews a saved form with --answers-file. Use --dry-run to preview. --send requires approval of the exact text.',
+    'apply': '--form-file previews a saved native application form with --answers-file. Use --dry-run to preview. --send requires approval of the exact text.',
     'ver-cuestionario': 'Read (only) the questions of a screening questionnaire an employer sent; its link sits in a file (--url-file).',
     'responder-cuestionario': 'Preview answering that questionnaire with --fields FILE (--dry-run only; never sent).',
   },
@@ -134,14 +133,14 @@ const tasks = {
     'ver-experiencia': 'Read the work-experience editor of the CV.',
     'ver-tecnologias': 'Read the technologies editor of the CV.',
     'cartas-de-presentacion': 'Read the saved cover letters.',
-    'mi-cuenta': 'Open the account home page and renew an expired Chrome session unless --no-relogin. For account settings use configuracion.',
+    'mi-cuenta': 'Open the account home page. For account settings use configuracion.',
     'configuracion': 'Open my account settings (privacy, e-mail, password and notices).',
   },
 };
 const taskHelp = Object.assign({}, ...Object.values(tasks));
 const setup = {
-  auth: ['login --cookie-file FILE|- | status | logout', 'Import, check or drop the cookie file the HTTP transport reads (no Chrome needed afterwards).'],
-  doctor: ['[--live]', 'Check local CLI configuration without network. Use doctor --live to verify the Chrome session with one account read and no login attempt.'],
+  auth: ['login --cookie-file FILE|- | status | logout', 'Import, check or drop the cookie file every request reads.'],
+  doctor: ['[--live]', 'Check local CLI configuration without network. Use doctor --live to verify the session with one account read and no sign-in attempt.'],
   selftest: ['[--live]', 'Check recorded responses offline or run every safe read task live with discovered inputs.'],
   drift: ['[--live]', 'Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.'],
 };
@@ -163,7 +162,7 @@ function help(command) {
     return;
   }
   const line = (name, args, text) => '  ' + name + (args ? ' ' + args : '') + '\n      ' + text;
-  console.log('Usage: tecnoempleo [--json] [--no-relogin] [--soft-drift] COMMAND [ARGS]\n\nTecnoempleo candidate account through your signed-in Chrome. Task commands:\n\n' +
+  console.log('Usage: tecnoempleo [--json] [--soft-drift] COMMAND [ARGS]\n\nTecnoempleo candidate account over plain HTTP with an imported cookie file. Task commands:\n\n' +
     Object.entries(tasks).map(([group, names]) => group + ':\n' + Object.entries(names).map(([name, text]) => line(name, usageOf(name), text)).join('\n')).join('\n\n') +
     '\n\nSetup:\n' + Object.entries(setup).map(([name, [args, text]]) => line(name, args, text)).join('\n') +
     '\n\nWrites preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.' +
@@ -603,18 +602,6 @@ async function perform(command, args, flags) {
     path = checkedParams(parsed, ['TK', 'refer', 'utm_source', 'utm_medium', 'utm_content']);
   }
   if (flags.cv) digits(flags.cv, 'CV version');
-  if (command === 'apply' && flags['form-out']) {
-    if (flags.send || flags['form-file']) throw usage('Use --form-out only in preview and without --form-file.');
-    const reference = path.match(/rf-([a-z\d]+)/i)[1];
-    const matches = (await loadedApplicationForms()).filter(form => applicationFormMatches(form, reference));
-    if (matches.length !== 1) throw unavailable('No single matching final form is already loaded in Chrome. No portal request was sent.');
-    try {
-      await writeFile(flags['form-out'], JSON.stringify(matches[0], null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-    } catch {
-      throw usage('Cannot save the native form to that path. Use a new private file.');
-    }
-    flags['form-file'] = flags['form-out'];
-  }
   if (command === 'apply' && flags['form-file']) {
     const plan = await applicationPlan(args[0], flags);
     if (plan.status === 'skipped') return { ...plan, transmitted: false };
@@ -747,11 +734,9 @@ async function nativeEndpoint(entry, args, flags) {
       return { method, path: nativePath(route, entry.query_keys, flags.param), dry_run: true, transmitted: false };
     case 'registration-preview':
       return perform(entry.handler, args, flags);
-    case 'registration-view': {
-      const reference = offerRoute(args[0]).match(/rf-([a-z\d]+)/i)[1];
-      const forms = (await loadedApplicationForms()).filter(form => applicationFormMatches(form, reference));
-      return { path: route, source: 'loaded_chrome_dom', fields: formFields(chooseForm(forms)) };
-    }
+    case 'registration-view':
+      // A GET here can register an application like its POST sibling (README): always blocked, never fetched.
+      return { method, path: nativePath(route, entry.query_keys, flags.param), dry_run: true, transmitted: false };
     case 'editor':
     case 'editor-preview': {
       if (flags.url && flags.cv) throw usage('Choose --url or --cv.');
@@ -872,7 +857,7 @@ function driftError(command, field) {
 const exits = {
   1: ['failed', false, 'Local CLI failure. If it repeats, check the site for changes.'],
   2: ['usage', false, 'Fix the arguments; see tecnoempleo COMMAND --help.'],
-  3: ['session', true, 'Open the signed-in Tecnoempleo tab in Chrome (TECNOEMPLEO_CDP_PORT) or log in by hand, then retry.'],
+  3: ['session', true, 'Import fresh cookies with `tecnoempleo auth login --cookie-file FILE`.'],
   4: ['unavailable', false, 'Tecnoempleo failed, rejected the request or the resource is unavailable. Read the message; do not retry blindly.'],
   5: ['blocked', false, 'Stop. Wait out the challenge, rate limit, cooldown or the other running command before any retry.'],
 };
@@ -883,10 +868,9 @@ async function doctor(live) {
   const data = {
     node: process.version,
     cli: { routes: inventory.routes.length, endpoints_doc: 'docs/endpoints.md', manifest: 'fixtures/manifest.json' },
-    cdp: { host: '127.0.0.1', port: Number(cdpPort), checked: false },
-    config: { file: configFile, exists: await exists(configFile), TECNOEMPLEO_CDP_PORT: cdpPort, TECNOEMPLEO_CV_ID: Boolean(setting('TECNOEMPLEO_CV_ID')) },
+    config: { file: configFile, exists: await exists(configFile), TECNOEMPLEO_CV_ID: Boolean(setting('TECNOEMPLEO_CV_ID')) },
     secrets: { names: [], note: 'No password is read or stored. Every request is plain HTTP with the session cookies of `auth login --cookie-file`, kept in a 0600 file (auth status). The login and sign-up pages of Tecnoempleo sit behind a Cloudflare managed challenge no HTTP client passes.' },
-    auth_source: httpMode() ? 'cookie-file' : 'chrome-session',
+    auth_source: 'cookie-file',
     state: {
       runtime_prefix: runtime,
       lock_file_present: await exists(runtime + '.lock'),
@@ -903,12 +887,11 @@ async function doctor(live) {
     const page = await read(account, { account: true });
     return { path: account, http: page.status, authenticated: Boolean(page.authenticated) };
   }, { preview: true });
-  data.cdp.checked = true;
   return data;
 }
 
 // Offline: every catalogued fixture exists and every handler is implemented. --live: the pinned public assets
-// still carry the literals the CLI depends on (anonymous GETs outside Chrome, one at a time).
+// still carry the literals the CLI depends on (anonymous GETs, one at a time).
 async function drift(live) {
   const exists = path => access(new URL('./fixtures/' + path, import.meta.url)).then(() => true, () => false);
   const problems = [];
@@ -949,8 +932,7 @@ async function drift(live) {
 }
 
 async function main() {
-  session.relogin = !process.argv.includes('--no-relogin');
-  const argv = process.argv.slice(2).filter(value => !['--json', '--no-relogin', '--soft-drift'].includes(value));
+    const argv = process.argv.slice(2).filter(value => !['--json', '--soft-drift'].includes(value));
   if (argv[0] === 'api') {
     argv.shift();
     if (!argv.length || ['--help', '-h'].includes(argv[0])) return apiHelp();
@@ -958,7 +940,7 @@ async function main() {
   const [command, ...args] = argv;
   if (!command || ['--help', '-h'].includes(command)) return help();
   if (command === 'doctor') {
-    if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo doctor [--live]\n\nOffline self-check. JSON output by default. No network, no Chrome.\n  --live  Also read the account page once through the signed-in Chrome (one GET; never logs in, opens a tab or retries).');
+    if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo doctor [--live]\n\nOffline self-check. JSON output by default. No network.\n  --live  Also read the account page once over HTTP (one GET; never signs in or retries).');
     if (args.some(x => x !== '--live')) throw usage('doctor takes only --live.');
     return success(await doctor(args.includes('--live')));
   }
@@ -976,7 +958,7 @@ async function main() {
     if (rest.length) throw usage('auth ' + operation + ' takes no arguments.');
     if (operation === 'logout') { await dropCookies(); return success({ file: jarFile(), present: false }); }
     const names = await cookieNames();
-    return success({ file: jarFile(), present: names.length > 0, cookie_names: names, transport: httpMode() ? 'http' : 'chrome' });
+    return success({ file: jarFile(), present: names.length > 0, cookie_names: names, transport: 'http' });
   }
   if (command === 'selftest') {
     if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo selftest [--live]\n\nOffline replay of task fixtures. --live runs safe task reads, paced, without re-login. Add --json for the result envelope.');
