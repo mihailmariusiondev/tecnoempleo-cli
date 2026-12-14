@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The session is copied by the CLI itself from the owner Chrome profile's files (cookies incl. `cf_clearance`, that Chrome's User-Agent) when the jar is missing or rejected; no browser, no CDP. `auth login` without arguments does it on demand; the exit 3 next step is now to open Tecnoempleo once in the owner Chrome. Needs Node 22.13+.
 - Deleted the Chrome transport. Every request, reads and writes (`apply --send`, the help search), is now plain HTTP with the cookie jar of `tecnoempleo auth login --cookie-file` (jsdom parses the real pages); no browser runs, ever. An expired session reports why it cannot renew by itself (the login page sits behind a Cloudflare managed challenge no HTTP client passes) instead of driving Chrome's autofill. Removed: `auth login --from-chrome`, `--no-relogin`, `TECNOEMPLEO_CDP_PORT`/`TECNOEMPLEO_CDP_TAB`, `apply --form-out` (capturing the final application form needed the registration GET itself, which can register the application — there is no safe HTTP replacement; use a previously saved `--form-file`). `abrir-inscripcion` (`GET /enviar.php`) is now always blocked offline, consistent with its sibling registration route. New runtime dependency: jsdom.
 
 - Add `selftest` for offline response replay and paced live checking of candidate read tasks.

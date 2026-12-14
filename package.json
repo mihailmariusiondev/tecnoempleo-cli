@@ -6,7 +6,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "bin": {
     "tecnoempleo": "./tecnoempleo"
@@ -15,6 +15,7 @@
     "config.example",
     "tecnoempleo",
     "browser.mjs",
+    "chrome-cookies.mjs",
     "response-schema.mjs",
     "selftest.mjs",
     "fixtures/",

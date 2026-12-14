@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createCipheriv, createHash, pbkdf2Sync } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,17 +12,40 @@ const root = new URL('..', import.meta.url).pathname;
 const manifest = JSON.parse(readFileSync(join(root, 'fixtures/manifest.json'), 'utf8'));
 const offer = 'https://www.tecnoempleo.com/desarrollador/angular/rf-0123456789abcdefghij';
 
-function cli(args, { cv = '', config = null, guardChildren = true, http = null, fetchBody = null,
+function cli(args, { cv = '', config = null, guardChildren = true, http = null, fetchBody = null, profile = null,
   dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-test-')) } = {}) {
   if (config) { mkdirSync(join(dir, 'tecnoempleo-cli'), { recursive: true }); writeFileSync(join(dir, 'tecnoempleo-cli/config'), config); }
   const log = join(dir, 'requests.log');
-  const env = { ...process.env, XDG_RUNTIME_DIR: dir, XDG_CONFIG_HOME: dir, XDG_DATA_HOME: dir, TE_LOG: log, TECNOEMPLEO_CV_ID: cv };
+  const env = { ...process.env, XDG_RUNTIME_DIR: dir, XDG_CONFIG_HOME: dir, XDG_DATA_HOME: dir, TE_LOG: log, TECNOEMPLEO_CV_ID: cv,
+    TECNOEMPLEO_CHROME_PROFILE: profile || join(dir, 'no-chrome') };
   if (guardChildren) env.NODE_OPTIONS = '--import=' + join(root, 'tests/guard.mjs');  // selftest --live spawns its own child processes
   if (http) env.TE_HTTP = JSON.stringify(http);
   if (fetchBody != null) env.TE_FETCH_BODY = fetchBody;
   const run = spawnSync(process.execPath, ['--import', join(root, 'tests/guard.mjs'), join(root, 'tecnoempleo'), ...args], { env, encoding: 'utf8' });
   const requests = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
   return { code: run.status, out: JSON.parse(run.stdout), requests, dir };
+}
+
+// A synthetic Chrome user-data dir: a v24 `Cookies` database with v10-encrypted values (the Linux basic password store) and `Last Version`.
+function chromeProfile({ session = 'chrome-session', version = '188.0.1.2' } = {}) {
+  const profile = mkdtempSync(join(tmpdir(), 'tecnoempleo-chrome-'));
+  mkdirSync(join(profile, 'Default'));
+  writeFileSync(join(profile, 'Last Version'), version);
+  const key = pbkdf2Sync('peanuts', 'saltysalt', 1, 16, 'sha1');
+  const seal = (host, value) => {
+    const cipher = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, ' '));
+    return Buffer.concat([Buffer.from('v10'), cipher.update(Buffer.concat([createHash('sha256').update(host).digest(), Buffer.from(value)])), cipher.final()]);
+  };
+  const db = new DatabaseSync(join(profile, 'Default/Cookies'));
+  db.exec('create table meta (key text, value text); insert into meta values (\'version\', \'24\');' +
+    'create table cookies (host_key text, name text, value text, encrypted_value blob, path text, is_secure int, expires_utc int)');
+  const add = db.prepare('insert into cookies values (?, ?, \'\', ?, \'/\', 1, ?)');
+  add.run('www.tecnoempleo.com', 'PHPSESSID', seal('www.tecnoempleo.com', session), 0);
+  add.run('.www.tecnoempleo.com', 'te_sesion_token', seal('.www.tecnoempleo.com', 'token-' + session), 0);
+  add.run('.tecnoempleo.com', 'cf_clearance', seal('.tecnoempleo.com', 'clearance-' + session), (4102444800 + 11644473600) * 1e6);
+  add.run('.example.com', 'unrelated', seal('.example.com', 'x'), 0);
+  db.close();
+  return profile;
 }
 
 const sent = requests => requests.filter(r => r.fetch || r.blocked || (r.http && r.method !== 'GET'));
@@ -512,7 +537,7 @@ test('auth login keeps only Tecnoempleo cookies in a private file and never prin
   assert.doesNotMatch(JSON.stringify(status.out), /fake-/);
   assert.equal(cli(['auth', 'logout'], { dir }).out.data.present, false);
   assert.equal(existsSync(jar), false);
-  assert.equal(cli(['auth', 'login'], { dir }).code, 2);
+  assert.equal(cli(['auth', 'login', '--cookie-file'], { dir }).code, 2);
 });
 
 test('a read over HTTP sends the jar cookies and stores a rotated session cookie', () => {
@@ -545,13 +570,50 @@ test('HTTP: a POST (the help search) goes over HTTP with the jar cookies and an 
   assert.match(post.cookie, /PHPSESSID=fake-session/);
 });
 
-test('HTTP: an expired session cannot sign in alone and says why (login sits behind a managed challenge)', () => {
+test('HTTP: an expired session the owner Chrome cannot refresh says what to do and sends no second read', () => {
   const dir = login();
   const run = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { status: 302, headers: { location: '../finsesion.php?r=c' } } } });
   assert.equal(run.code, 3);
-  assert.match(run.out.error.message, /managed challenge/);
-  assert.match(run.out.error.next_step, /auth login --cookie-file/);
+  assert.match(run.out.error.next_step, /Open Tecnoempleo once in the owner Chrome/);
   assert.equal(run.requests.filter(r => r.http).length, 1);
+});
+
+test('Chrome profile: with no jar the session and the real User-Agent come from the profile files', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tecnoempleo-http-'));
+  const run = cli(['mis-candidaturas'], { dir, profile: chromeProfile(), http: { '/profesionales/segui.php': { body: accountPage } } });
+  assert.equal(run.code, 0, JSON.stringify(run.out));
+  const [read] = run.requests.filter(r => r.http);
+  assert.match(read.cookie, /PHPSESSID=chrome-session/);
+  assert.match(read.cookie, /te_sesion_token=token-chrome-session/);
+  assert.match(read.cookie, /cf_clearance=clearance-chrome-session/);
+  assert.doesNotMatch(read.cookie, /unrelated/);
+  assert.match(read.agent, /Chrome\/188\.0\.0\.0 /);
+  assert.equal(statSync(join(dir, 'tecnoempleo-cli/cookies.json')).mode & 0o777, 0o600);
+});
+
+test('Chrome profile: a rejected session is replaced from the profile and the read repeats once', () => {
+  const dir = login();
+  const rejected = { '/profesionales/segui.php': { status: 302, headers: { location: '../finsesion.php?r=c' } } };
+  const run = cli(['mis-candidaturas'], { dir, profile: chromeProfile({ session: 'newer' }), http: rejected });
+  assert.equal(run.code, 3);
+  const reads = run.requests.filter(r => r.http);
+  assert.equal(reads.length, 2);
+  assert.match(reads[0].cookie, /PHPSESSID=fake-session/);
+  assert.match(reads[1].cookie, /PHPSESSID=newer/);
+});
+
+test('Chrome profile: no signed-in Tecnoempleo session in it is exit 3 with the open-Chrome step, no request', () => {
+  const run = cli(['mis-candidaturas'], { profile: mkdtempSync(join(tmpdir(), 'tecnoempleo-chrome-')) });
+  assert.equal(run.code, 3);
+  assert.match(run.out.error.next_step, /Open Tecnoempleo once in the owner Chrome/);
+  assert.equal(run.requests.filter(r => r.http).length, 0);
+});
+
+test('auth login without a file copies the session from the Chrome profile and prints no value', () => {
+  const run = cli(['auth', 'login'], { profile: chromeProfile() });
+  assert.equal(run.code, 0, JSON.stringify(run.out));
+  assert.deepEqual(run.out.data.cookie_names, ['PHPSESSID', 'cf_clearance', 'te_sesion_token']);
+  assert.doesNotMatch(JSON.stringify(run.out), /chrome-session/);
 });
 
 test('HTTP: a Cloudflare challenge stops with a saved cooldown and no retry', () => {

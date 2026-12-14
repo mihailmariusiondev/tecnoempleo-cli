@@ -1,4 +1,5 @@
-# Save as ${XDG_CONFIG_HOME:-$HOME/.config}/tecnoempleo-cli/config. Credentials never go here: sign in with
-# `tecnoempleo auth login --cookie-file FILE` (a cookie file imported once from a session that is already signed in).
+# Save as ${XDG_CONFIG_HOME:-$HOME/.config}/tecnoempleo-cli/config. Credentials never go here: the session is copied from
+# the owner Chrome profile's files (a session that is already signed in there).
+# TECNOEMPLEO_CHROME_PROFILE=~/.config/google-chrome
 # TECNOEMPLEO_CV_ID=
 # TECNOEMPLEO_USER_AGENT=

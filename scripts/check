@@ -10,7 +10,7 @@ for args in "apply $url --form-file x --sen" "apply $url --form-file x --se" "ap
 done
 # A preview with no cookie file fails with exit 3 before any network attempt; it never signs in (there is no self sign-in route).
 node_bin=$(mise which node)
-XDG_RUNTIME_DIR=/tmp XDG_DATA_HOME=/tmp/tecnoempleo-check-$$ "$node_bin" --input-type=module -e "
+TECNOEMPLEO_CHROME_PROFILE=/nonexistent XDG_RUNTIME_DIR=/tmp XDG_DATA_HOME=/tmp/tecnoempleo-check-$$ "$node_bin" --input-type=module -e "
 const { browserSession } = await import('./browser.mjs');
 try { await browserSession(async read => read('/profesionales/candidat.php', { account: true }), { preview: true }); process.exit(1); }
 catch (error) { process.exit(error.code === 3 ? 0 : 1); }

@@ -4,7 +4,7 @@ import { runSelftest } from './selftest.mjs';
 import { createHash } from 'node:crypto';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { browserSession, CliError, configFile, cookieNames, dropCookies, importCookies, jarFile, origin, runtime, setting } from './browser.mjs';
+import { browserSession, CliError, chromeProfile, configFile, cookieNames, dropCookies, importCookies, importFromChrome, jarFile, origin, runtime, setting } from './browser.mjs';
 
 const inventory = JSON.parse(await readFile(new URL('./fixtures/manifest.json', import.meta.url), 'utf8'));
 const nativeCommands = Object.fromEntries(inventory.routes.map(entry => [entry.command, entry]));
@@ -139,7 +139,7 @@ const tasks = {
 };
 const taskHelp = Object.assign({}, ...Object.values(tasks));
 const setup = {
-  auth: ['login --cookie-file FILE|- | status | logout', 'Import, check or drop the cookie file every request reads.'],
+  auth: ['login [--cookie-file FILE|-] | status | logout', 'Copy the session from the owner Chrome profile (or import a cookie file), check or drop the cookie file every request reads. Every command does the Chrome copy by itself when the session is missing or rejected.'],
   doctor: ['[--live]', 'Check local CLI configuration without network. Use doctor --live to verify the session with one account read and no sign-in attempt.'],
   selftest: ['[--live]', 'Check recorded responses offline or run every safe read task live with discovered inputs.'],
   drift: ['[--live]', 'Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.'],
@@ -166,7 +166,7 @@ function help(command) {
     Object.entries(tasks).map(([group, names]) => group + ':\n' + Object.entries(names).map(([name, text]) => line(name, usageOf(name), text)).join('\n')).join('\n\n') +
     '\n\nSetup:\n' + Object.entries(setup).map(([name, [args, text]]) => line(name, args, text)).join('\n') +
     '\n\nWrites preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.' +
-    '\nA read whose session expired fails with exit 3: Tecnoempleo\'s login page is behind a Cloudflare managed challenge, so import fresh cookies with auth login --cookie-file.' +
+    '\nA missing or rejected session is re-read once from the owner Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the owner Chrome.' +
     '\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.' +
     '\n\nAdvanced: `tecnoempleo api --help` lists the ' + endpointCommands().length + ' endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.');
 }
@@ -711,7 +711,7 @@ async function perform(command, args, flags) {
         return { dry_run: true, transmitted: false, request, form_fields: formFields(form) };
       }
     }
-  }, { preview: Boolean(flags['live-form']), publicRead: ['offer', 'filters', 'search'].includes(command) });
+  }, { publicRead: ['offer', 'filters', 'search'].includes(command) });
 }
 
 function nativePath(route, allowed, params) {
@@ -840,7 +840,7 @@ async function nativeEndpoint(entry, args, flags) {
         throw unavailable('Provide --form-file with an already captured native form.');
       }
       const path = offer || entry.form_source || route + (route === routes.profile ? '?idversion_curri=' + cvVersion(flags) : '');
-      return browserSession(async read => ({ ...preview((await read(path, { account: path.startsWith(professionals) })).forms), source: 'live_form' }), { preview: true });
+      return browserSession(async read => ({ ...preview((await read(path, { account: path.startsWith(professionals) })).forms), source: 'live_form' }));
     }
     default:
       return perform(entry.handler, args, flags);
@@ -857,7 +857,7 @@ function driftError(command, field) {
 const exits = {
   1: ['failed', false, 'Local CLI failure. If it repeats, check the site for changes.'],
   2: ['usage', false, 'Fix the arguments; see tecnoempleo COMMAND --help.'],
-  3: ['session', true, 'Import fresh cookies with `tecnoempleo auth login --cookie-file FILE`.'],
+  3: ['session', true, 'Open Tecnoempleo once in the owner Chrome (signed in), then retry.'],
   4: ['unavailable', false, 'Tecnoempleo failed, rejected the request or the resource is unavailable. Read the message; do not retry blindly.'],
   5: ['blocked', false, 'Stop. Wait out the challenge, rate limit, cooldown or the other running command before any retry.'],
 };
@@ -869,8 +869,9 @@ async function doctor(live) {
     node: process.version,
     cli: { routes: inventory.routes.length, endpoints_doc: 'docs/endpoints.md', manifest: 'fixtures/manifest.json' },
     config: { file: configFile, exists: await exists(configFile), TECNOEMPLEO_CV_ID: Boolean(setting('TECNOEMPLEO_CV_ID')) },
-    secrets: { names: [], note: 'No password is read or stored. Every request is plain HTTP with the session cookies of `auth login --cookie-file`, kept in a 0600 file (auth status). The login and sign-up pages of Tecnoempleo sit behind a Cloudflare managed challenge no HTTP client passes.' },
-    auth_source: 'cookie-file',
+    secrets: { names: [], note: 'No password is read or stored. Every request is plain HTTP with the session cookies copied from the owner Chrome profile files (TECNOEMPLEO_CHROME_PROFILE), kept in a 0600 file (auth status). The login and sign-up pages of Tecnoempleo sit behind a Cloudflare managed challenge no HTTP client passes.' },
+    auth_source: 'chrome-profile',
+    chrome_profile: { setting: 'TECNOEMPLEO_CHROME_PROFILE', exists: await exists(chromeProfile()) },
     state: {
       runtime_prefix: runtime,
       lock_file_present: await exists(runtime + '.lock'),
@@ -881,12 +882,12 @@ async function doctor(live) {
     live: null,
   };
   if (!live) return data;
-  // Exactly one GET of the account page: preview mode never logs in, never opens a tab and never repeats the read.
+  // One GET of the account page; a dead session is re-read from the owner Chrome's files and the page is read once more.
   const account = professionals + 'candidat.php';
   data.live = await browserSession(async read => {
     const page = await read(account, { account: true });
     return { path: account, http: page.status, authenticated: Boolean(page.authenticated) };
-  }, { preview: true });
+  });
   return data;
 }
 
@@ -946,11 +947,11 @@ async function main() {
   }
   if (command === 'auth') {
     const [operation, ...rest] = args;
-    if (!['login', 'status', 'logout'].includes(operation)) throw usage('Usage: tecnoempleo auth login --cookie-file FILE|- | status | logout');
+    if (!['login', 'status', 'logout'].includes(operation)) throw usage('Usage: tecnoempleo auth login [--cookie-file FILE|-] | status | logout');
     if (operation === 'login') {
       let values;
       try { values = parseArgs({ args: rest, options: { 'cookie-file': string } }).values; } catch { throw usage('auth login takes --cookie-file FILE|-.'); }
-      if (!values['cookie-file']) throw usage('Pass --cookie-file FILE|- (a JSON cookie list, or {cookies, user_agent}).');
+      if (!values['cookie-file']) { await importFromChrome(); return success({ source: 'chrome-profile', cookie_names: await cookieNames(), file: jarFile() }); }
       let cookies;
       try { cookies = JSON.parse(await (values['cookie-file'] === '-' ? new Response(process.stdin).text() : readFile(values['cookie-file'], 'utf8'))); } catch { throw usage('The cookie file is not readable JSON.'); }
       return success({ cookies: await importCookies(cookies), file: jarFile() });

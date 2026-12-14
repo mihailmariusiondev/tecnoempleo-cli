@@ -5,6 +5,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { chromeCookies, chromeUserAgent } from './chrome-cookies.mjs';
 
 export const origin = 'https://www.tecnoempleo.com';
 // Optional KEY=VALUE file with non-secret settings; the environment always wins over it.
@@ -27,24 +28,40 @@ export class CliError extends Error {
     this.nextStep = nextStep;
   }
 }
-// Previews (--dry-run) never read for real.
-const previewLogin = (http = null) => new CliError(3, 'The Tecnoempleo session is expired or missing; previews never sign in.', http,
-  'Import fresh cookies with `tecnoempleo auth login --cookie-file FILE`, then repeat the preview.');
+// Where the owner Chrome keeps its profile (its user-data dir); the session is re-read from the files there, no browser is started.
+export const chromeProfile = () => setting('TECNOEMPLEO_CHROME_PROFILE', '~/.config/google-chrome').replace(/^~(?=\/|$)/, homedir());
+const openChrome = 'Open Tecnoempleo once in the owner Chrome, signed in, then retry.';
 
 // --- HTTP transport: every page read and write, from a cookie file imported once (`tecnoempleo auth login --cookie-file`) ---
 
-const userAgent = () => setting('TECNOEMPLEO_USER_AGENT') || savedAgent || 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+const userAgent = () => setting('TECNOEMPLEO_USER_AGENT') || savedAgent || chromeUserAgent(chromeProfile());
 let savedAgent = '';
 export const jarFile = () => (process.env.XDG_DATA_HOME || homedir() + '/.local/share') + '/tecnoempleo-cli/cookies.json';
 
+const loadJar = async () => {
+  const jar = JSON.parse(await readFile(jarFile(), 'utf8'));
+  if (!Array.isArray(jar.cookies)) throw new Error('not a cookie jar');
+  return jar;
+};
+
+// Without a jar the session is copied from the owner Chrome profile once.
 async function readJar() {
-  try {
-    const jar = JSON.parse(await readFile(jarFile(), 'utf8'));
-    savedAgent = jar.user_agent || '';
-    return jar;
-  } catch {
-    throw new CliError(3, 'No Tecnoempleo cookie file.', null, 'Run `tecnoempleo auth login --cookie-file FILE` with the cookies of a Tecnoempleo session, then retry.');
-  }
+  let jar = await loadJar().catch(() => null);
+  if (!jar) { await importFromChrome(); jar = await loadJar(); }
+  savedAgent = jar.user_agent || '';
+  return jar;
+}
+
+const sessionOf = jar => (jar?.cookies || []).filter(c => ['PHPSESSID', 'te_sesion_token'].includes(c.name)).map(c => c.name + '=' + c.value).sort().join(';');
+
+// Copies the Tecnoempleo cookies (anti-bot cf_clearance included) and the profile's real User-Agent into the jar; true when the session cookies changed.
+export async function importFromChrome(http = null) {
+  const profile = chromeProfile();
+  const cookies = await chromeCookies(profile, 'tecnoempleo.com').catch(() => []);
+  if (!cookies.some(c => c.name === 'te_sesion_token')) throw new CliError(3, 'No signed-in Tecnoempleo session in the owner Chrome profile.', http, openChrome);
+  const before = sessionOf(await loadJar().catch(() => null));
+  await importCookies(cookies, chromeUserAgent(profile));
+  return before !== sessionOf(await loadJar());
 }
 
 async function writeJar(jar) {
@@ -263,7 +280,7 @@ async function readDocument(url, updateBody, publicRead, challengePattern) {
   return { status, title: pageTitle, authenticated, login, headings, links, forms, text, facets, cards, activePage };
 }
 
-export async function browserSession(run, { preview = false, publicRead = false } = {}) {
+export async function browserSession(run, { publicRead = false } = {}) {
   const lock = spawn('flock', ['-x', '-w', '45', runtime + '.lock', 'sh', '-c', 'printf "locked\n"; cat >/dev/null'],
     { stdio: ['pipe', 'pipe', 'ignore'] });
   const ended = once(lock, 'exit');
@@ -274,11 +291,10 @@ export async function browserSession(run, { preview = false, publicRead = false 
     const pausedUntil = Number(await readFile(runtime + '.backoff', 'utf8').catch(() => 0));
     if (pausedUntil > Date.now()) throw new CliError(5, 'Tecnoempleo cooldown is active.');
     let renewed = false;
-    const renew = http => {
-      if (preview) throw previewLogin(http);
+    // Renewal = the owner Chrome's files again (local disk, no sign-in, no network). The login page is behind a Cloudflare managed challenge, so there is no HTTP login.
+    const renew = async http => {
       renewed = true;
-      throw new CliError(3, 'The Tecnoempleo session expired. Its login page sits behind a Cloudflare managed challenge that no HTTP client passes, so the CLI cannot sign in by itself.', http,
-        'Import the cookies of a live session with `tecnoempleo auth login --cookie-file FILE`, then retry.');
+      if (!await importFromChrome(http)) throw new CliError(3, 'The Tecnoempleo session expired and the owner Chrome holds no newer one.', http, openChrome);
     };
     const attempt = async (path, { account = false, signature, updateBody = null, applicationWrite = false, allowRedirect = false } = {}) => {
       const destination = new URL(path, origin);
@@ -328,7 +344,7 @@ export async function browserSession(run, { preview = false, publicRead = false 
         suggestedKeyword && suggestedKeyword !== destination.searchParams.get('te');
       if (page.redirected && (updateBody !== null || searchSuggestion)) return page;
       if (!publicRead && (page.redirected || status === 401 || (status === 200 && account && !page.authenticated && !signature?.(page)))) {
-        throw Object.assign(new CliError(3, 'Tecnoempleo redirected or did not confirm the account session.', status), { loggedOut: true });
+        throw Object.assign(new CliError(3, 'Tecnoempleo redirected or did not confirm the account session.', status, openChrome), { loggedOut: true });
       }
       if (page.redirected || status !== 200) {
         const error = new CliError(4, 'Tecnoempleo returned an unexpected response.', status);

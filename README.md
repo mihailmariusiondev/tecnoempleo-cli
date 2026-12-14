@@ -4,7 +4,7 @@ A command-line client for the candidate side of Tecnoempleo (Spanish IT job boar
 
 > Unofficial tool, not affiliated with or endorsed by Tecnoempleo. It drives the site's candidate pages through your own browser session; automated use may break the site's terms and get the account suspended. Use it on your own account at your own risk.
 
-Requires Node.js 22+, Linux with `flock`. Every request, reads and writes, is plain HTTP with the session cookies of `tecnoempleo auth login --cookie-file FILE`; no browser runs, ever. Tecnoempleo's login and sign-up pages sit behind a Cloudflare managed challenge that no HTTP client passes, so the CLI cannot sign in by itself: an expired session ends in exit 3 and a fresh cookie file must be imported.
+Requires Node.js 22.13+ (`node:sqlite`), Linux with `flock`. Every request, reads and writes, is plain HTTP with the session cookies copied from the owner Chrome profile's files on disk (`TECNOEMPLEO_CHROME_PROFILE`, the cookies of its signed-in Tecnoempleo session including `cf_clearance`, and that Chrome's real User-Agent); no browser runs, ever, and no debugging port is used. Tecnoempleo's login and sign-up pages sit behind a Cloudflare managed challenge that no HTTP client passes, so the CLI never signs in: when the session is missing or rejected it re-reads the Chrome profile once, and when that holds no newer session it ends in exit 3 (open Tecnoempleo once in the owner Chrome).
 
 ## Install
 
@@ -88,7 +88,7 @@ CV y cuenta:
       Open my account settings (privacy, e-mail, password and notices).
 
 Setup:
-  auth login --cookie-file FILE|- | status | logout
+  auth login [--cookie-file FILE|-] | status | logout
       Import, check or drop the cookie file every request reads.
   doctor [--live]
       Check local CLI configuration without network. Use doctor --live to verify the session with one account read and no sign-in attempt.
@@ -98,7 +98,7 @@ Setup:
       Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.
 
 Writes preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.
-A read whose session expired fails with exit 3: Tecnoempleo's login page is behind a Cloudflare managed challenge, so import fresh cookies with auth login --cookie-file.
+A missing or rejected session is re-read once from the owner Chrome profile files; if that holds no newer one the read fails with exit 3 (open Tecnoempleo once in the owner Chrome).
 Output is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.
 
 Advanced: `tecnoempleo api --help` lists the 78 endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.
@@ -110,7 +110,8 @@ No read or preview reaches the registration routes (`/validacion_enviar.php`, `/
 ## HTTP transport (no browser)
 
 ```sh
-tecnoempleo auth login --cookie-file FILE|-     # a JSON cookie list (name, value, domain, path, secure, expires) or {cookies, user_agent}
+tecnoempleo auth login                          # copy the session from the owner Chrome profile (every command also does it by itself)
+tecnoempleo auth login --cookie-file FILE|-     # or a JSON cookie list (name, value, domain, path, secure, expires) or {cookies, user_agent}
 tecnoempleo mis-candidaturas
 ```
 
@@ -128,7 +129,8 @@ Here `<tool>` is `tecnoempleo-cli`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TECNOEMPLEO_USER_AGENT` | the one saved by `auth login --cookie-file` | User-Agent of the HTTP transport; must match the browser that minted the cookies (Cloudflare binds `cf_clearance` to it) |
+| `TECNOEMPLEO_CHROME_PROFILE` | `~/.config/google-chrome` | Chrome user-data dir holding the signed-in Tecnoempleo session; read from its files, never launched |
+| `TECNOEMPLEO_USER_AGENT` | the one saved with the cookies (the profile's Chrome version) | User-Agent of the HTTP transport; must match the browser that minted the cookies (Cloudflare binds `cf_clearance` to it) |
 | `TECNOEMPLEO_CV_ID` | unset | your CV version (`idversion_curri` in the CV page URL), used by `mis-cvs`, the CV editors and their previews when `--cv` is not given; without either they exit 2 |
 
 Pacing, lock and cool-down files live under `/run/user/$UID/tecnoempleo*`. No secrets are read.
@@ -197,7 +199,7 @@ Run `npm test` for the offline suite. It blocks sockets and answers every page r
 
 ## Troubleshooting
 
-- Exit 3 `session`: the session expired (import fresh cookies with `auth login --cookie-file`) or there is no cookie file.
+- Exit 3 `session`: the session expired and the owner Chrome profile holds no newer one (open Tecnoempleo once in the owner Chrome).
 - Exit 5 `blocked`: wait out the cool-down or the other running command; never loop.
 - Exit 2 asking for `--cv`: pass `--cv N` or set `TECNOEMPLEO_CV_ID`.
 - Exit 4 `drift`: review the named response field and run `tecnoempleo drift` to check the recorded contract.
