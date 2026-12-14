@@ -1,0 +1,26 @@
+{
+ "command": [
+  "ver-oferta",
+  "https://www.tecnoempleo.com/desarrollador/angular/rf-0123456789abcdefghij"
+ ],
+ "path": "/desarrollador/angular/rf-0123456789abcdefghij",
+ "data": {
+  "path": "/desarrollador/angular/rf-0123456789abcdefghij",
+  "http": 200,
+  "title": "L",
+  "headings": [],
+  "text": "Siguiente\nrelupabs\nprotojsmailfragemptynohref\nOferta AOferta A dup\nApp AApp BEmp\nMsg 7Msg 8I3\ncvtxtweird\nApp A\nEmpresa A (Oferta externa)\nEn proceso\nApp B\nEmpresa B\nResultado: 1-2 de 2\n1\n2",
+  "company_url": "https://www.tecnoempleo.com/empresa/re-12/",
+  "reference": "0123456789abcdefghij",
+  "external": false,
+  "announced_questions": [],
+  "forms": []
+ },
+ "warnings": [
+  {
+   "code": "drift",
+   "command": "ver-oferta",
+   "field": "data.announced_questions"
+  }
+ ]
+}

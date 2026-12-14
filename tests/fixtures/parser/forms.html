@@ -1,0 +1,32 @@
+<html><head><title>Forms</title></head><body><a href="/profesionales/sessionabandon.php">Salir</a><main>
+<form id="a" method="POST" action="/profesionales/curriculum.php" enctype="multipart/form-data">
+<input type="hidden" name="idversion_curri" value="1"><input name="titulo" value="  Perfil
+uno  " maxlength="50" required><input type="TEXT" name="upper" value="u">
+<input type="weird" name="weird" value="w"><input type="email" name="mail" value="  a@b.c "><input type="number" name="num" value="abc"><input type="number" name="num2" value="3.5">
+<input type="checkbox" name="c1" checked><input type="checkbox" name="c2" value="v2"><input type="radio" name="r" value="1" checked><input type="radio" name="r" value="2" checked><input type="radio" name="r" value="3">
+<input type="radio" value="4" checked><input type="file" name="cv" required><input type="password" name="pw"><input type="image" name="img" src="x.png"><input type="reset" name="rs" value="Reset">
+<input type="submit" name="ok" value="Guardar" formaction="/other.php" formmethod="get" formenctype="text/plain"><input type="submit" formaction="http://evil.com/x" name="ext">
+<button name="b1" value="bv">Boton</button><button type="button" name="b2">B2</button><button type="weird">B3</button>
+<textarea name="ta">
+primera
+segunda</textarea><textarea name="ta2" maxlength="0"></textarea><textarea name="ta3" maxlength="-5">x</textarea>
+<label for="lab1">Etiqueta uno</label><input id="lab1" name="lab1" value="1"><label>Envuelve <input name="lab2" value="2"> fin</label><label for="lab3">A</label><label for="lab3">B</label><input id="lab3" name="lab3">
+<label for="hid">Hid</label><input id="hid" type="hidden" name="hid" value="h"><label for="sel">Sel</label>
+<select id="sel" name="sel" required><option value="x">X</option><option selected value="y">Y</option><option>Texto  con   espacios</option><option disabled value="d">D</option><optgroup label="g" disabled><option value="g1">G1</option></optgroup><optgroup label="h"><option value="h1">H1</option></optgroup></select>
+<select name="selnone"><option value="1" disabled>one</option><option value="2">two</option><option value="3">three</option></select>
+<select name="selmany"><option value="1" selected>one</option><option value="2" selected>two</option></select>
+<select name="multi" multiple size="3"><option value="1" selected>one</option><option value="2" selected>two</option><option value="3">three</option></select>
+<select name="size2" size="2"><option value="1">one</option><option value="2">two</option></select>
+<select name="empty"></select>
+<input name="dis" disabled value="d"><fieldset disabled><legend><input name="inleg" value="l"></legend><input name="infs" value="f"><select name="catsel" data-ajax-method="GET" data-ajax-url="/_ajax/select_ajax.php" data-ajax-params="['action','get_pais_list'],['x','y']" data-ajax-target="#prov"></select></fieldset>
+<fieldset><input name="okfs"></fieldset><fieldset name="fsn"></fieldset><output name="out">o</output>
+<select id="prov" name="prov" disabled data-ajax-method="GET" data-ajax-url-self-populate="/_ajax/select_ajax.php" data-ajax-params="['action','get_provincia_list']"></select>
+</form>
+<input name="outside" form="a" value="out"><input name="inside-other" value="x" form="nonexistent">
+<form id="b" action="relative.php"><input name="q"><input name="outside2" form="b" value="q2"></form>
+<form id="c"><input type="password" name="p"><input name="x"></form>
+<form method="dialog" action="https://evil.com/x"><input name="e"></form>
+<form id="pre" method="get" action=""><select name="pr"><option value="">Todas</option><option value="1">Madrid</option></select></form>
+<form method="Post" enctype="TEXT/PLAIN" action="/profesionales/mensajes.php?x=1#h"><input name="m"></form>
+<form action="/enviar.php?refer=000&amp;TK=abc" method="post"><input name="refer" type="hidden" value="000"><input type="submit" name="enviar" value="Enviar"></form>
+</main></body></html>

@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 START = "<!-- command-inventory:start -->"
@@ -15,7 +16,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="fail if the README is stale")
     args = parser.parse_args()
     help_text = subprocess.check_output(
-        ["node", str(ROOT / "tecnoempleo"), "--help"], cwd=ROOT, text=True
+        [sys.executable, str(ROOT / "tecnoempleo"), "--help"], cwd=ROOT, text=True
     ).rstrip()
     readme = ROOT / "README.md"
     current = readme.read_text()

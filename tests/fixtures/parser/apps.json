@@ -1,0 +1,57 @@
+{
+ "command": [
+  "mis-candidaturas"
+ ],
+ "path": "/profesionales/segui.php",
+ "data": {
+  "items": [
+   {
+    "reference": "zzzzzzzzzzzzzzzzzzzz",
+    "title": "Nav",
+    "company": null,
+    "external": false,
+    "status": null,
+    "detail": []
+   },
+   {
+    "reference": "aaaaaaaaaaaaaaaaaaaa",
+    "title": "Oferta 1",
+    "company": "Empresa A",
+    "external": true,
+    "status": "En proceso",
+    "detail": [
+     "Empresa A (Oferta externa)",
+     "En proceso",
+     "CV leído"
+    ]
+   },
+   {
+    "reference": "bbbbbbbbbbbbbbbbbbbb",
+    "title": "Oferta 2",
+    "company": "Empresa B",
+    "external": false,
+    "status": "Descartada",
+    "detail": [
+     "Empresa B",
+     "Descartada"
+    ]
+   }
+  ],
+  "items_on_page": 3,
+  "past_last_page": false,
+  "next_url": "/profesionales/segui.php?pagina=2",
+  "text": "Mis candidaturas\nOferta 1\nEmpresa A (Oferta externa)\nEn proceso\nCV leído\nOferta 2\nEmpresa B\nDescartada\nResultado: 1-2 de 2\nOferta 1\nOferta 1Oferta 2\n1\n2"
+ },
+ "warnings": [
+  {
+   "code": "drift",
+   "command": "mis-candidaturas",
+   "field": "data.items[0].company"
+  },
+  {
+   "code": "drift",
+   "command": "mis-candidaturas",
+   "field": "data.items[0].status"
+  }
+ ]
+}

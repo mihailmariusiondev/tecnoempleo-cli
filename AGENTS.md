@@ -1,20 +1,21 @@
 # tecnoempleo-cli
-Tecnoempleo candidate CLI over plain HTTP with an imported cookie file: job search, applications, messages, CV forms; write commands preview unless explicitly requested.
+Tecnoempleo candidate CLI over plain HTTP with the session of the owner Chrome profile: job search, applications, messages, CV forms; write commands preview unless explicitly requested.
 Skill: `skill/SKILL.md`
 
 ## Commands
 | Task | Command |
 |------|---------|
-| Test | `npm test` |
-| Test one | `node --test --test-name-pattern=<name> tests/cli.test.mjs` |
+| Test | `uv sync --locked --python 3.12 && uv run --locked pytest` |
+| Test one | `uv run --locked pytest tests/test_cli.py -k <name>` |
 | Offline contract checks | `scripts/check` |
-| README command table | `python3 scripts/command-inventory.py` (`--check` is what CI runs) |
+| README command table | `uv run --locked python scripts/command-inventory.py` (`--check` is what CI runs) |
+| Build | `uv build --wheel` |
 
 ## Runtime
-- Node >=22.13 (`node:sqlite`), Python 3 (inventory script). Every request (reads and POSTs) uses the cookie jar the CLI copies by itself from the owner Chrome profile's files (`chrome-cookies.mjs`, setting `TECNOEMPLEO_CHROME_PROFILE`; no browser, no CDP) when the jar is missing or the session is rejected (`npm install` for jsdom). The CLI cannot sign in: the login and sign-up pages sit behind a Cloudflare managed challenge. Tests fake the network, never a browser (`tests/guard.mjs`).
+- `uv`, Python >=3.11.5. Every request (reads and POSTs) uses the cookie jar the CLI copies by itself from the owner Chrome profile's files (setting `TECNOEMPLEO_CHROME_PROFILE`; no browser, no CDP) when the jar is missing or the session is rejected. The CLI cannot sign in: the login and sign-up pages sit behind a Cloudflare managed challenge. Tests fake the socket layer (curl_cffi's `Session`) and the cookie store, never a browser.
 
 ## Gotchas
-- The CLI is the root file `tecnoempleo`; `browser.mjs` holds the whole transport: cookie jar, `jarFetch` for GET and POST, `httpDocument` (runs the real `readDocument` parser through jsdom). No browser code anywhere in the repo.
-- Settings `TECNOEMPLEO_CV_ID`, `TECNOEMPLEO_USER_AGENT`, `TECNOEMPLEO_CHROME_PROFILE`: environment first, then `${XDG_CONFIG_HOME:-~/.config}/tecnoempleo-cli/config`. `TECNOEMPLEO_MIN_INTERVAL_MS` and `TECNOEMPLEO_COORDINATION_LOCK` are environment only.
+- The CLI is the root file `tecnoempleo`; `transport.py` (settings, jar, `Browser`: paced reads and the two writes, classification of Tecnoempleo's stop pages), `pages.py` (URLs and the HTML parser: forms, links, cards, text), `response_schema.py`, `selftest.py` are mapped into the wheel by `pyproject.toml`. Cookies, User-Agent, the curl_cffi Chrome fingerprint, the one renewal, pacing and cool-down (`rate` state file) come from the `cli-session` library, a git-URL dependency pinned to a commit. No browser code anywhere in the repo.
+- Settings `TECNOEMPLEO_CV_ID`, `TECNOEMPLEO_USER_AGENT`, `TECNOEMPLEO_CHROME_PROFILE`: environment first, then `${XDG_CONFIG_HOME:-~/.config}/tecnoempleo-cli/config`. `TECNOEMPLEO_MIN_INTERVAL_MS` and `TECNOEMPLEO_COORDINATION_LOCK` are environment only. Cookie jar `${XDG_DATA_HOME}/tecnoempleo-cli/cookies.json`, cool-down `${XDG_STATE_HOME}/tecnoempleo-cli/rate`.
 - Keep the JSON envelope stable. Only `apply --send` and the help search POST; a GET to the registration routes can register an application, so the transport refuses it and `abrir-inscripcion` is always blocked offline.
 - `--live` and `--live-form` read the real site over HTTP: manual only.

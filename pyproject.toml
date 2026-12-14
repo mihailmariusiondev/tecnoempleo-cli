@@ -1,0 +1,40 @@
+[project]
+name = "tecnoempleo-cli"
+version = "1.1.0"
+description = "Unofficial CLI for Tecnoempleo candidate pages over plain HTTP with the session of the owner Chrome profile: search, applications, messages, CV forms, previews before every write."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["tecnoempleo", "jobs", "cli", "job-search"]
+classifiers = ["Programming Language :: Python :: 3", "Environment :: Console", "Operating System :: POSIX :: Linux"]
+requires-python = ">=3.11.5"
+dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve>=4.0", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@7f672d1aabef95627cdc16aac9e3f71e8c89bfa7"]
+
+[project.scripts]
+tecnoempleo = "tecnoempleo_cli.cli:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "pytest-socket==0.8.1"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+# The CLI stays one runnable file at the repo root; the wheel maps it, its helpers and the data it reads into a package.
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+
+[tool.hatch.build.targets.wheel.force-include]
+"tecnoempleo" = "tecnoempleo_cli/cli.py"
+"pages.py" = "tecnoempleo_cli/pages.py"
+"transport.py" = "tecnoempleo_cli/transport.py"
+"response_schema.py" = "tecnoempleo_cli/response_schema.py"
+"selftest.py" = "tecnoempleo_cli/selftest.py"
+"fixtures" = "tecnoempleo_cli/fixtures"
+
+[tool.pytest.ini_options]
+addopts = "--disable-socket"
+testpaths = ["tests"]

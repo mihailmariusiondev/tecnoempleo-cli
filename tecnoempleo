@@ -1,1029 +1,1061 @@
-#!/usr/bin/env node
-import { responseDrift } from './response-schema.mjs';
-import { runSelftest } from './selftest.mjs';
-import { createHash } from 'node:crypto';
-import { access, readFile, writeFile } from 'node:fs/promises';
-import { parseArgs } from 'node:util';
-import { browserSession, CliError, chromeProfile, configFile, cookieNames, dropCookies, importCookies, importFromChrome, jarFile, origin, runtime, setting } from './browser.mjs';
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11.5"
+# dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve>=4.0", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@7f672d1aabef95627cdc16aac9e3f71e8c89bfa7"]
+# ///
+"""Tecnoempleo candidate CLI over plain HTTP with the session of the owner Chrome profile (no browser, no sign-in): job search, applications, messages, CV forms."""
 
-const inventory = JSON.parse(await readFile(new URL('./fixtures/manifest.json', import.meta.url), 'utf8'));
-const nativeCommands = Object.fromEntries(inventory.routes.map(entry => [entry.command, entry]));
-const professionals = '/profesionales/';
-const routes = {
-  filters: '/busqueda-empleo.php',
-  search: '/ofertas-trabajo/',
-  applications: professionals + 'segui.php',
-  application: professionals + 'seguimiento.php',
-  inbox: professionals + 'mensajesp.php',
-  profile: professionals + 'curriculum.php',
-  screening: '/responder-kq.php',
-};
-const editors = [
-  'cursos', 'cvtxt', 'datos_personales', 'estudios', 'experiencia', 'funciones',
-  'identidad', 'idiomas', 'otras_especificaciones', 'referencias', 'tecnologias',
-];
-const editorPrefix = professionals + 'ajax_controller/modal_';
-const commands = {
-  filters: ['', 'List the portal’s search filters and native option codes.'],
-  search: ['[KEYWORD] [--filter NAME=VALUE ...] [--page N] [--limit N]', 'Search offers. Use buscar-empleo for native field names.'],
-  offer: ['OFFER_URL', 'Read a public offer by its Tecnoempleo URL.'],
-  applications: ['[--page N] [--filter NAME=VALUE ...] [--limit N]', 'List submitted applications and their statuses.'],
-  application: ['REFERENCE', 'Read one application’s status and history.'],
-  inbox: ['', 'Read the employer message inbox.'],
-  profile: ['[--cv N]', 'Read the CV or one of the editor links returned by the CV.'],
-  apply: ['OFFER_URL --form-file FILE [--answers-file FILE] [--fields FILE] [--cv N] [--dry-run | --send]', 'Preview a native application or send it after approval.'],
-  screening: ['--url-file FILE [--fields FILE] [--submit NAME] [--form-file FILE | --live-form] [--dry-run]', 'Preview an existing screening form without answering it on the site.'],
-};
-const string = { type: 'string' };
-const list = { type: 'string', multiple: true };
-const flag = { type: 'boolean' };
-const options = {
-  search: { filter: list, page: string, limit: string },
-  applications: { page: string, filter: list, limit: string },
-  profile: { cv: string },
-  apply: { fields: string, cv: string, 'form-file': string, 'answers-file': string, 'dry-run': flag, send: flag },
-  screening: { 'url-file': string, fields: string, submit: string, 'dry-run': flag, 'live-form': flag, 'form-file': string },
-};
-const credential = /password|passw|secret|token|csrf|xsrf|auth|session|captcha|nonce|challenge|cookie|^hmac$|^signature$|^tk$/i;
-const offerPath = /^\/[\p{L}\d%._-]+\/[\p{L}\d%._-]+\/rf-[a-z\d]{20}\/?$/iu;
-const companyPath = /^\/[\p{L}\d%._-]+\/re-\d+\/?$/u;
-const multiSearchKeys = ['pr', 'en_remoto', 'es', 'forma_minima', 'ex', 'co', 'du', 'cp'];
-const toggleSearchKeys = ['ult_24h', 'urg'];
-const applicationKeys = ['carpeta', 'estado', 'fav', 'ordenar', 'du', 'pr', 'ex', 'pagina', 'nombre_oferta', 'lang'];
-const editorKeys = ['idversion_curri', 'id', 'idexperiencia', 'ididiomas', 'idtecno', 'cmd_accion', 'popup', 'tipo', 'lang'];
-const usage = message => new CliError(2, message);
-// The CV version (idversion_curri) the profile and editor commands open: --cv, else TECNOEMPLEO_CV_ID.
-const cvVersion = flags => flags.cv || setting('TECNOEMPLEO_CV_ID') || (() => { throw usage('Pass --cv N or set TECNOEMPLEO_CV_ID (the idversion_curri number in your CV page URL).'); })();
-const unavailable = message => new CliError(4, message);
+import hashlib
+import json
+import math
+import os
+import platform
+import re
+import sys
+import time
+import traceback
+from pathlib import Path
+from urllib.parse import quote
 
-function print(value) {
-  console.log(JSON.stringify(value, null, 2));
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # pages.py, transport.py... sit next to this file (repo root or installed package)
+import selftest  # noqa: E402
+import transport  # noqa: E402
+from pages import ORIGIN, Url, form_encode, trim  # noqa: E402
+from response_schema import response_drift  # noqa: E402
+from transport import CliError, browser_session, setting  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent
+INVENTORY = json.loads((ROOT / "fixtures/manifest.json").read_text())
+NATIVE = {entry["command"]: entry for entry in INVENTORY["routes"]}
+PROFESSIONALS = "/profesionales/"
+ROUTES = {"filters": "/busqueda-empleo.php", "search": "/ofertas-trabajo/", "applications": PROFESSIONALS + "segui.php", "application": PROFESSIONALS + "seguimiento.php",
+          "inbox": PROFESSIONALS + "mensajesp.php", "profile": PROFESSIONALS + "curriculum.php", "screening": "/responder-kq.php"}
+EDITORS = ["cursos", "cvtxt", "datos_personales", "estudios", "experiencia", "funciones", "identidad", "idiomas", "otras_especificaciones", "referencias", "tecnologias"]
+EDITOR_PREFIX = PROFESSIONALS + "ajax_controller/modal_"
+CREDENTIAL = re.compile(r"password|passw|secret|token|csrf|xsrf|auth|session|captcha|nonce|challenge|cookie|^hmac$|^signature$|^tk$", re.I)
+LETTER = r"(?:[^\W\d_]|[0-9%._-])+"  # \p{L}, digits, %, ., _, -
+OFFER_PATH = re.compile(rf"/{LETTER}/{LETTER}/rf-[a-z0-9]{{20}}/?", re.I)
+COMPANY_PATH = re.compile(rf"/{LETTER}/re-[0-9]+/?")
+MULTI_SEARCH_KEYS = ["pr", "en_remoto", "es", "forma_minima", "ex", "co", "du", "cp"]
+TOGGLE_SEARCH_KEYS = ["ult_24h", "urg"]
+APPLICATION_KEYS = ["carpeta", "estado", "fav", "ordenar", "du", "pr", "ex", "pagina", "nombre_oferta", "lang"]
+EDITOR_KEYS = ["idversion_curri", "id", "idexperiencia", "ididiomas", "idtecno", "cmd_accion", "popup", "tipo", "lang"]
+HELP_FLAGS = ("--help", "-h")
+
+COMMANDS = {
+    "filters": ("", "List the portal’s search filters and native option codes."),
+    "search": ("[KEYWORD] [--filter NAME=VALUE ...] [--page N] [--limit N]", "Search offers. Use buscar-empleo for native field names."),
+    "offer": ("OFFER_URL", "Read a public offer by its Tecnoempleo URL."),
+    "applications": ("[--page N] [--filter NAME=VALUE ...] [--limit N]", "List submitted applications and their statuses."),
+    "application": ("REFERENCE", "Read one application’s status and history."),
+    "inbox": ("", "Read the employer message inbox."),
+    "profile": ("[--cv N]", "Read the CV or one of the editor links returned by the CV."),
+    "apply": ("OFFER_URL --form-file FILE [--answers-file FILE] [--fields FILE] [--cv N] [--dry-run | --send]", "Preview a native application or send it after approval."),
+    "screening": ("--url-file FILE [--fields FILE] [--submit NAME] [--form-file FILE | --live-form] [--dry-run]", "Preview an existing screening form without answering it on the site."),
 }
 
-const nativeSpecs = {
-  read: ['[--param NAME=VALUE ...]', { param: list }],
-  blocked: ['[--dry-run] [--param NAME=VALUE ...]', { 'dry-run': flag, param: list }],
-  editor: ['[--url URL | --cv N]', { url: string, cv: string }],
-  'editor-preview': ['[--url URL | --cv N] [--fields FILE] [--submit NAME] [--live-form] [--dry-run]',
-    { url: string, cv: string, fields: string, submit: string, 'dry-run': flag, 'live-form': flag }],
-  preview: ['[--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]',
-    { 'form-file': string, 'live-form': flag, fields: string, control: string, 'dry-run': flag }],
-  'offer-preview': ['OFFER_URL [--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]',
-    { 'form-file': string, 'live-form': flag, fields: string, control: string, 'dry-run': flag }],
-  technology: ['TECHNOLOGY', {}],
-  company: ['COMPANY_URL', {}],
-  'help-search': ['KEYWORD', {}],
-  catalog: ['--editor URL [--action NAME]', { editor: string, action: string }],
-  'screening-read': ['--url-file FILE', { 'url-file': string }],
-  'registration-preview': ['OFFER_URL [--live-form] [--dry-run]', { 'dry-run': flag, 'live-form': flag }],
-  'registration-view': ['OFFER_URL', {}],
-};
-
-const optionHelp = {
-  'dry-run': 'Preview only: build the request or show the route; send nothing',
-  send: 'Send the application once for real; needs the user\'s approval of the exact text',
-  'form-file': 'Preview against a native application form JSON (offline).',
-  'live-form': 'Read the current form over HTTP instead of the offline preview; never submit it',
-  fields: 'JSON file {"field": "value" | ["values"]} with the values to put in the form; unknown or read-only fields are refused',
-  control: 'Name of the submit button or field that picks the form when the page has several',
-  submit: 'Name of the submit button to use when the form has several',
-  'answers-file': 'JSON file with the answers to the offer\'s screening questions, keyed by field name',
-  'url-file': 'File holding the screening link (kept off the command line because it carries a token)',
-  param: 'Native query parameter NAME=VALUE, repeatable; only the route\'s known names',
-  filter: 'Native filter NAME=VALUE, repeatable (codes from buscar-empleo)',
-  page: 'Result page number, from 1', limit: 'Maximum items to return (default 25)',
-  cv: 'CV version number (idversion_curri); default TECNOEMPLEO_CV_ID',
-  url: 'CV editor URL returned by mis-cvs', editor: 'CV editor URL returned by mis-cvs',
-  action: 'Catalog action name to read from the editor',
-};
-
-// The task layer: the only commands `tecnoempleo --help` shows, grouped by job-hunt task, with a task description.
-// Every other command is the advanced endpoint layer (`tecnoempleo api --help`), still callable as before.
-// None of these reaches the registration routes: apply only works from a saved or already loaded form and posts only with --send.
-const tasks = {
-  'Buscar ofertas': {
-    'buscar-ofertas': 'Search offers: items with reference, title, url, company, date, location, remote, salary, applied. Filters from buscar-empleo, e.g. --filter en_remoto=1 (100% remote; 2 on-site, 3 hybrid), --filter pr=CODE (province), --filter ult_24h=1 (today). Tecnoempleo has no salary filter: search, then keep the items whose salary meets the minimum.',
-    'buscar-empleo': 'List the search filters and their native codes (provinces, remote modes, experience, contract...).',
-    'ofertas-por-tecnologia': 'Offers for one technology slug, e.g. angular.',
-    'ver-oferta': 'Read one offer by its URL: text, external (redirects to the employer ATS), announced_questions.',
-    'ver-empresa': 'Read a company page by its URL (…/re-ID).',
-    'ultimas-ofertas': 'Latest offers published on the portal.',
-    'ofertas-recomendadas': 'Offers Tecnoempleo recommends to me (selección de ofertas).',
-    'mis-ofertas-favoritas': 'Offers saved as favourites.',
-  },
-  'Candidaturas': {
-    'mis-candidaturas': 'List my applications and their status (page with --page; next_url null at the end). For archived applications use historial-de-candidaturas.',
-    'informacion-del-proceso': 'One application\'s status and history by its 20-character reference.',
-    'historial-de-candidaturas': 'Show my older applications history (archived applications).',
-    'apply': '--form-file previews a saved native application form with --answers-file. Use --dry-run to preview. --send requires approval of the exact text.',
-    'ver-cuestionario': 'Read (only) the questions of a screening questionnaire an employer sent; its link sits in a file (--url-file).',
-    'responder-cuestionario': 'Preview answering that questionnaire with --fields FILE (--dry-run only; never sent).',
-  },
-  'Mensajes y avisos': {
-    'mensajes-con-empresas': 'Read the employer message inbox: items (id, label, url) and count; both null when messages exist but their rows could not be read (then read text).',
-    'mis-notificaciones': 'Read the portal notifications.',
-    'quien-ve-mi-cv': 'Which companies viewed my CV.',
-    'mis-alertas': 'Read my job alerts.',
-    'guardar-alertas': 'Preview changing the job alerts (--dry-run only; never sent).',
-  },
-  'CV y cuenta': {
-    'mis-cvs': 'Read the CV (--cv N or TECNOEMPLEO_CV_ID) and its editors: one entry per section with its open/add urls and one url per existing item (id).',
-    'ver-cv-en-texto': 'Read the free-text CV editor.',
-    'guardar-cv-en-texto': 'Preview changing the free-text CV (--fields FILE, --dry-run only; never sent).',
-    'ver-experiencia': 'Read the work-experience editor of the CV.',
-    'ver-tecnologias': 'Read the technologies editor of the CV.',
-    'cartas-de-presentacion': 'Read the saved cover letters.',
-    'mi-cuenta': 'Open the account home page. For account settings use configuracion.',
-    'configuracion': 'Open my account settings (privacy, e-mail, password and notices).',
-  },
-};
-const taskHelp = Object.assign({}, ...Object.values(tasks));
-const setup = {
-  auth: ['login [--cookie-file FILE|-] | status | logout', 'Copy the session from the owner Chrome profile (or import a cookie file), check or drop the cookie file every request reads. Every command does the Chrome copy by itself when the session is missing or rejected.'],
-  doctor: ['[--live]', 'Check local CLI configuration without network. Use doctor --live to verify the session with one account read and no sign-in attempt.'],
-  selftest: ['[--live]', 'Check recorded responses offline or run every safe read task live with discovered inputs.'],
-  drift: ['[--live]', 'Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.'],
-};
-
-function usageOf(command) {
-  const entry = nativeCommands[command];
-  return (nativeSpecs[entry.handler] || [commands[entry.handler][0]])[0];
+OPTIONS = {
+    "search": {"filter": "list", "page": "string", "limit": "string"},
+    "applications": {"page": "string", "filter": "list", "limit": "string"},
+    "profile": {"cv": "string"},
+    "apply": {"fields": "string", "cv": "string", "form-file": "string", "answers-file": "string", "dry-run": "flag", "send": "flag"},
+    "screening": {"url-file": "string", "fields": "string", "submit": "string", "dry-run": "flag", "live-form": "flag", "form-file": "string"},
 }
 
-function help(command) {
-  if (command) {
-    const entry = nativeCommands[command];
-    const [args, spec] = nativeSpecs[entry.handler] || [commands[entry.handler][0], options[entry.handler]];
-    const names = Object.keys(spec || {});
-    const width = Math.max(0, ...names.map(name => name.length)) + 4;
-    console.log('Usage: tecnoempleo ' + command + (args ? ' ' + args : '') + '\n\n' + (taskHelp[command] ? taskHelp[command] + '\n' : '') + entry.route +
-      (names.length ? '\n\nOptions:\n' + names.map(name => '  ' + ('--' + name).padEnd(width) + (optionHelp[name] || '')).join('\n') : '') +
-      '\n\nJSON output by default. --help shows this message.');
-    return;
-  }
-  const line = (name, args, text) => '  ' + name + (args ? ' ' + args : '') + '\n      ' + text;
-  console.log('Usage: tecnoempleo [--json] [--soft-drift] COMMAND [ARGS]\n\nTecnoempleo candidate account over plain HTTP with an imported cookie file. Task commands:\n\n' +
-    Object.entries(tasks).map(([group, names]) => group + ':\n' + Object.entries(names).map(([name, text]) => line(name, usageOf(name), text)).join('\n')).join('\n\n') +
-    '\n\nSetup:\n' + Object.entries(setup).map(([name, [args, text]]) => line(name, args, text)).join('\n') +
-    '\n\nWrites preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.' +
-    '\nA missing or rejected session is re-read once from the owner Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the owner Chrome.' +
-    '\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.' +
-    '\n\nAdvanced: `tecnoempleo api --help` lists the ' + endpointCommands().length + ' endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.');
+NATIVE_SPECS = {
+    "read": ("[--param NAME=VALUE ...]", {"param": "list"}),
+    "blocked": ("[--dry-run] [--param NAME=VALUE ...]", {"dry-run": "flag", "param": "list"}),
+    "editor": ("[--url URL | --cv N]", {"url": "string", "cv": "string"}),
+    "editor-preview": ("[--url URL | --cv N] [--fields FILE] [--submit NAME] [--live-form] [--dry-run]", {"url": "string", "cv": "string", "fields": "string", "submit": "string", "dry-run": "flag", "live-form": "flag"}),
+    "preview": ("[--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]", {"form-file": "string", "live-form": "flag", "fields": "string", "control": "string", "dry-run": "flag"}),
+    "offer-preview": ("OFFER_URL [--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]", {"form-file": "string", "live-form": "flag", "fields": "string", "control": "string", "dry-run": "flag"}),
+    "technology": ("TECHNOLOGY", {}),
+    "company": ("COMPANY_URL", {}),
+    "help-search": ("KEYWORD", {}),
+    "catalog": ("--editor URL [--action NAME]", {"editor": "string", "action": "string"}),
+    "screening-read": ("--url-file FILE", {"url-file": "string"}),
+    "registration-preview": ("OFFER_URL [--live-form] [--dry-run]", {"dry-run": "flag", "live-form": "flag"}),
+    "registration-view": ("OFFER_URL", {}),
 }
 
-function endpointCommands() {
-  return inventory.routes.map(entry => entry.command).filter(name => !taskHelp[name]);
+OPTION_HELP = {
+    "dry-run": "Preview only: build the request or show the route; send nothing",
+    "send": "Send the application once for real; needs the user's approval of the exact text",
+    "form-file": "Preview against a native application form JSON (offline).",
+    "live-form": "Read the current form over HTTP instead of the offline preview; never submit it",
+    "fields": "JSON file {\"field\": \"value\" | [\"values\"]} with the values to put in the form; unknown or read-only fields are refused",
+    "control": "Name of the submit button or field that picks the form when the page has several",
+    "submit": "Name of the submit button to use when the form has several",
+    "answers-file": "JSON file with the answers to the offer's screening questions, keyed by field name",
+    "url-file": "File holding the screening link (kept off the command line because it carries a token)",
+    "param": "Native query parameter NAME=VALUE, repeatable; only the route's known names",
+    "filter": "Native filter NAME=VALUE, repeatable (codes from buscar-empleo)",
+    "page": "Result page number, from 1",
+    "limit": "Maximum items to return (default 25)",
+    "cv": "CV version number (idversion_curri); default TECNOEMPLEO_CV_ID",
+    "url": "CV editor URL returned by mis-cvs",
+    "editor": "CV editor URL returned by mis-cvs",
+    "action": "Catalog action name to read from the editor",
 }
 
-function apiHelp() {
-  const names = endpointCommands();
-  const width = Math.max(...names.map(name => name.length)) + 2;
-  console.log('Usage: tecnoempleo api COMMAND [ARGS] (same as tecnoempleo COMMAND)\n\nEndpoint commands, one per recorded Tecnoempleo route; each has --help:\n' +
-    names.map(name => '  ' + name.padEnd(width) + nativeCommands[name].route).join('\n'));
+TASKS = {
+    "Buscar ofertas": {"buscar-ofertas": "Search offers: items with reference, title, url, company, date, location, remote, salary, applied. Filters from buscar-empleo, e.g. --filter en_remoto=1 (100% remote; 2 on-site, 3 hybrid), --filter pr=CODE (province), --filter ult_24h=1 (today). Tecnoempleo has no salary filter: search, then keep the items whose salary meets the minimum.", "buscar-empleo": "List the search filters and their native codes (provinces, remote modes, experience, contract...).", "ofertas-por-tecnologia": "Offers for one technology slug, e.g. angular.", "ver-oferta": "Read one offer by its URL: text, external (redirects to the employer ATS), announced_questions.", "ver-empresa": "Read a company page by its URL (…/re-ID).", "ultimas-ofertas": "Latest offers published on the portal.", "ofertas-recomendadas": "Offers Tecnoempleo recommends to me (selección de ofertas).", "mis-ofertas-favoritas": "Offers saved as favourites."},
+    "Candidaturas": {"mis-candidaturas": "List my applications and their status (page with --page; next_url null at the end). For archived applications use historial-de-candidaturas.", "informacion-del-proceso": "One application's status and history by its 20-character reference.", "historial-de-candidaturas": "Show my older applications history (archived applications).", "apply": "--form-file previews a saved native application form with --answers-file. Use --dry-run to preview. --send requires approval of the exact text.", "ver-cuestionario": "Read (only) the questions of a screening questionnaire an employer sent; its link sits in a file (--url-file).", "responder-cuestionario": "Preview answering that questionnaire with --fields FILE (--dry-run only; never sent)."},
+    "Mensajes y avisos": {"mensajes-con-empresas": "Read the employer message inbox: items (id, label, url) and count; both null when messages exist but their rows could not be read (then read text).", "mis-notificaciones": "Read the portal notifications.", "quien-ve-mi-cv": "Which companies viewed my CV.", "mis-alertas": "Read my job alerts.", "guardar-alertas": "Preview changing the job alerts (--dry-run only; never sent)."},
+    "CV y cuenta": {"mis-cvs": "Read the CV (--cv N or TECNOEMPLEO_CV_ID) and its editors: one entry per section with its open/add urls and one url per existing item (id).", "ver-cv-en-texto": "Read the free-text CV editor.", "guardar-cv-en-texto": "Preview changing the free-text CV (--fields FILE, --dry-run only; never sent).", "ver-experiencia": "Read the work-experience editor of the CV.", "ver-tecnologias": "Read the technologies editor of the CV.", "cartas-de-presentacion": "Read the saved cover letters.", "mi-cuenta": "Open the account home page. For account settings use configuracion.", "configuracion": "Open my account settings (privacy, e-mail, password and notices)."},
 }
 
-function url(value) {
-  if (!value) throw usage('A route or URL is required.');
-  let parsed;
-  try { parsed = new URL(value, origin); } catch { throw usage('Invalid Tecnoempleo URL.'); }
-  if (parsed.origin !== origin || parsed.username || parsed.password || parsed.hash) throw usage('Use a Tecnoempleo URL without a fragment.');
-  return parsed;
+SETUP = {
+    "auth": ("login [--cookie-file FILE|-] | status | logout", "Copy the session from the owner Chrome profile (or import a cookie file), check or drop the cookie file every request reads. Every command does the Chrome copy by itself when the session is missing or rejected."),
+    "doctor": ("[--live]", "Check local CLI configuration without network. Use doctor --live to verify the session with one account read and no sign-in attempt."),
+    "selftest": ("[--live]", "Check recorded responses offline or run every safe read task live with discovered inputs."),
+    "drift": ("[--live]", "Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures."),
 }
 
-function digits(value, label) {
-  if (!/^\d+$/.test(value) || Number(value) < 1 || !Number.isSafeInteger(Number(value))) throw usage(label + ' must be a positive integer.');
-  return value;
+TASK_HELP = {name: text for names in TASKS.values() for name, text in names.items()}
+
+
+def usage(message):
+    return CliError(2, message)
+
+
+def unavailable(message):
+    return CliError(4, message)
+
+
+def emit(value):
+    print(json.dumps(value, indent=2, ensure_ascii=False))
+
+
+def js_len(text):
+    """String length as JavaScript counts it (UTF-16 units), which is what a form's maxlength means."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def cv_version(flags):
+    """The CV version (idversion_curri) the profile and editor commands open: --cv, else TECNOEMPLEO_CV_ID."""
+    value = flags.get("cv") or setting("TECNOEMPLEO_CV_ID")
+    if not value:
+        raise usage("Pass --cv N or set TECNOEMPLEO_CV_ID (the idversion_curri number in your CV page URL).")
+    return value
+
+
+def help_text(command=None):
+    if command:
+        entry = NATIVE[command]
+        args, spec = NATIVE_SPECS.get(entry["handler"]) or (COMMANDS[entry["handler"]][0], OPTIONS.get(entry["handler"]))
+        names = list(spec or {})
+        width = max([0, *map(len, names)]) + 4
+        task = TASK_HELP.get(command)
+        return ("Usage: tecnoempleo " + command + (" " + args if args else "") + "\n\n" + (task + "\n" if task else "") + entry["route"] +
+                ("\n\nOptions:\n" + "\n".join("  " + ("--" + name).ljust(width) + OPTION_HELP.get(name, "") for name in names) if names else "") +
+                "\n\nJSON output by default. --help shows this message.")
+
+    def line(name, args, text):
+        return "  " + name + (" " + args if args else "") + "\n      " + text
+
+    return ("Usage: tecnoempleo [--json] [--soft-drift] COMMAND [ARGS]\n\nTecnoempleo candidate account over plain HTTP with an imported cookie file. Task commands:\n\n" +
+            "\n\n".join(group + ":\n" + "\n".join(line(name, usage_of(name), text) for name, text in names.items()) for group, names in TASKS.items()) +
+            "\n\nSetup:\n" + "\n".join(line(name, args, text) for name, (args, text) in SETUP.items()) +
+            "\n\nWrites preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval." +
+            "\nA missing or rejected session is re-read once from the owner Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the owner Chrome." +
+            "\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options." +
+            f"\n\nAdvanced: `tecnoempleo api --help` lists the {len(endpoint_commands())} endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.")
+
+
+def usage_of(command):
+    handler = NATIVE[command]["handler"]
+    return (NATIVE_SPECS.get(handler) or (COMMANDS[handler][0],))[0]
+
+
+def endpoint_commands():
+    return [entry["command"] for entry in INVENTORY["routes"] if entry["command"] not in TASK_HELP]
+
+
+def api_help():
+    names = endpoint_commands()
+    width = max(map(len, names)) + 2
+    return ("Usage: tecnoempleo api COMMAND [ARGS] (same as tecnoempleo COMMAND)\n\nEndpoint commands, one per recorded Tecnoempleo route; each has --help:\n" +
+            "\n".join("  " + name.ljust(width) + NATIVE[name]["route"] for name in names))
+
+
+def url(value):
+    if not value:
+        raise usage("A route or URL is required.")
+    try:
+        parsed = Url(value, ORIGIN)
+    except ValueError:
+        raise usage("Invalid Tecnoempleo URL.") from None
+    if parsed.origin != ORIGIN or parsed.username or parsed.password or parsed.fragment:
+        raise usage("Use a Tecnoempleo URL without a fragment.")
+    return parsed
+
+
+def digits(value, label):
+    if not re.fullmatch(r"[0-9]+", value or "") or not 1 <= int(value) <= 2**53 - 1:
+        raise usage(f"{label} must be a positive integer.")
+    return value
+
+
+def checked_params(parsed, keys):
+    if any(key not in keys for key, _ in parsed.params):
+        raise usage("This read route does not accept those query parameters.")
+    return parsed.pathname + parsed.search
+
+
+def offer_route(value):
+    parsed = url(value)
+    if not OFFER_PATH.fullmatch(parsed.pathname):
+        raise usage("Expected an offer permalink ending in /rf-REFERENCE.")
+    return parsed.pathname
+
+
+def editor_route(value):
+    parsed = url(value)
+    if not any(parsed.pathname == EDITOR_PREFIX + name + ".php" for name in EDITORS):
+        raise usage("Expected a CV editor URL from profile.")
+    if any(x != "cargar" for x in parsed.get_all("cmd_accion")):
+        raise usage("Only the CV editor’s load action can be fetched.")
+    return checked_params(parsed, EDITOR_KEYS)
+
+
+def fields_from_args(entries):
+    pairs = {}
+    for entry in entries or []:
+        key, separator, value = entry.partition("=")
+        if not separator or not key:
+            raise usage("Pass filters as NAME=VALUE.")
+        pairs.setdefault(key, []).append(value)
+    return pairs
+
+
+def load_json(path, message):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError, TypeError):
+        raise usage(message) from None
+
+
+def fields_from_file(path):
+    if not path:
+        return {}
+    value = load_json(path, "Fields file must be a JSON object of field names and string values or string arrays.")
+    if not isinstance(value, dict) or any(not (isinstance(x, str) or isinstance(x, list) and all(isinstance(y, str) for y in x)) for x in value.values()):
+        raise usage("Fields file must be a JSON object of field names and string values or string arrays.")
+    return value
+
+
+def form_fields(form):
+    out = []
+    for f in form["fields"]:
+        if CREDENTIAL.search(f.get("name") or ""):
+            continue
+        row = {k: f[k] for k in ("name", "type", "label", "required", "maximum", "options") if k in f}
+        if f.get("type") in ("radio", "checkbox"):
+            row["choice"] = {k: f[k] for k in ("value", "checked") if k in f}
+        out.append(row)
+    return out
+
+
+def native_request(form, values, submit_name=None, validate_required=False, redact_hidden=False, mask_credentials=True):
+    """The request a native form would send with `values` put in: method, path, encoding, the field pairs and the urlencoded body (None for multipart)."""
+    submitters = [f for f in form["fields"] if f.get("type") == "submit"]
+    submitter = next((f for f in submitters if f.get("name") == submit_name), None) if submit_name else submitters[0] if len(submitters) == 1 else None
+    if submit_name and not submitter:
+        raise usage("Unknown submit control.")
+    if not submitter and len(submitters) > 1:
+        raise usage("Choose one native submit control with --submit.")
+    submitter = submitter or {}
+    path = submitter["submitAction"] if submitter.get("submitAction") is not None else form.get("action")
+    method = submitter["submitMethod"] if submitter.get("submitMethod") is not None else form.get("method")
+    encoding = submitter["submitEncoding"] if submitter.get("submitEncoding") is not None else form.get("encoding")
+    if not path or ("submitAction" in submitter and submitter["submitAction"] is None):
+        raise unavailable("The native form has an external destination.")
+    controls = [f for f in form["fields"] if f.get("type") not in ("button", "reset", "image", "submit")]
+    editable = [f for f in controls if f.get("type") not in ("hidden", "file", "password") and not CREDENTIAL.search(f.get("name") or "")]
+    overrides = {}
+    for name, given in values.items():
+        fields = [f for f in editable if f.get("name") == name]
+        if not fields:
+            raise usage("Field is absent from the chosen form or cannot be edited.")
+        candidates = [v for f in fields for v in ([o["value"] for o in f["options"]] if f.get("options") is not None else [f.get("value")] if f.get("type") in ("radio", "checkbox") else [])]
+        replacements = given if isinstance(given, list) else [given]
+        if len(replacements) > 1 and (fields[0].get("type") == "radio" or len(fields) == 1 and fields[0].get("type") != "select-multiple"):
+            raise usage("A single-value field received multiple values.")
+        if candidates and any(x not in candidates for x in replacements):
+            raise usage("A value is not offered by the native field.")
+        maximum = next((f["maximum"] for f in fields if f.get("maximum")), None)
+        if maximum and any(js_len(x) > maximum for x in replacements):
+            raise usage("A field exceeds its native maximum length.")
+        overrides[name] = replacements
+    result, written = [], set()
+    for field in controls:
+        name = field.get("name")
+        if name in overrides and any(field is f for f in editable):
+            if name not in written:
+                result.extend([name, value] for value in overrides[name])
+            written.add(name)
+            continue
+        if field.get("type") == "file":
+            if field.get("required"):
+                raise unavailable("This form requires a local attachment.")
+            continue
+        if field.get("type") in ("checkbox", "radio") and not field.get("checked"):
+            continue
+        selected = [o["value"] for o in field["options"] if o.get("selected")] if field.get("options") is not None else [field.get("value", "")]
+        redact = mask_credentials and (CREDENTIAL.search(name or "") or field.get("type") == "password") or \
+            redact_hidden and field.get("type") == "hidden" and name not in ("idversion_curri", "idversion_curri_enviar", "refer", "referencia")
+        result.extend([name, "<redacted>" if redact else value] for value in selected)
+    if validate_required and any(f.get("required") and not any(n == f.get("name") and v for n, v in result) for f in controls):
+        raise usage("Fill the native required fields before preparing a request.")
+    if submitter.get("name"):
+        result.append([submitter["name"], submitter.get("value")])
+    source = url(path)
+    if redact_hidden:
+        for key in dict.fromkeys(k for k, _ in source.params):
+            if CREDENTIAL.search(key) or key not in ("refer", "referencia", "idversion_curri", "insercion", "lang"):
+                source.set(key, "<redacted>")
+    return {"method": method, "path": source.pathname + source.search, "encoding": encoding, "fields": result,
+            "body": form_encode(result) if encoding == "application/x-www-form-urlencoded" else None}
+
+
+def safe_page(page, path):
+    return {"path": path.split("?")[0], "http": page["status"], "title": page["title"], "headings": page["headings"], "text": page["text"]}
+
+
+def offer_traits(text):
+    """What the offer page tells before «Inscribirme a Oferta» (TE-2, TE-10, TE-12)."""
+    lines = text.split("\n")
+    start = next((i for i, line in enumerate(lines) if re.match(r"Preguntas Valorativas\b", line, re.I)), -1)
+    questions = []
+    while start >= 0 and start + 1 + len(questions) < len(lines) and re.match(r"[0-9]+ - ", lines[start + 1 + len(questions)]):
+        questions.append(re.sub(r"^[0-9]+ - ", "", lines[start + 1 + len(questions)]))
+    # That button registers an external offer at once and leaves for the employer ATS; the CLI cannot finish it.
+    return {"external": any(re.match(r"En esta oferta serás redirigid[oa] a la p[aá]gina web de la empresa", line, re.I) for line in lines), "announced_questions": questions}
+
+
+def offer_links(page):
+    offers = {}
+    for link in page["links"]:
+        parsed = Url(link["path"], ORIGIN)
+        if not OFFER_PATH.fullmatch(parsed.pathname) or not link["label"]:
+            continue
+        reference = re.search(r"rf-([a-z0-9]+)", parsed.pathname, re.I)[1]
+        offers.setdefault(reference, {"reference": reference, "title": link["label"], "url": ORIGIN + parsed.pathname})
+    return list(offers.values())
+
+
+def next_page(page, route, query_key, current):
+    for link in page["links"]:
+        target = Url(link["path"], ORIGIN)
+        if route(target) and ("next" in (link["rel"] or "").split() or re.fullmatch(r"[0-9]+", target.get(query_key) or "") and int(target.get(query_key)) == current + 1):
+            return link["path"]
+    return None
+
+
+STATUSES = re.compile(r"(?:Pendiente de leer|En proceso|Descartad[oa]|Finalizad[oa]|Preseleccionad[oa]|Seleccionad[oa]|CV leído|Proceso finalizado)\b", re.I)
+
+
+def application_results(page, page_number, limit):
+    links = {}
+    for link in page["links"]:
+        target = Url(link["path"], ORIGIN)
+        if target.pathname == PROFESSIONALS + "leeroff5.php" and target.has("refer"):
+            links[target.get("refer")] = link["label"]
+    # Past the last page the site renders the last page again with its own number active (TE-7).
+    if page["activePage"] and page["activePage"] != page_number:
+        return {"items": [], "items_on_page": 0, "past_last_page": True, "last_page": page["activePage"], "next_url": None, "text": None}
+    lines, entries = page["text"].split("\n"), []
+    for reference, title in links.items():
+        if not title:
+            continue
+        start = lines.index(title) if title in lines else -1
+        # The last card ends at the «Resultado: 7-12 de 36 Candidaturas» footer, not 14 lines later (certificate text follows).
+        end = next((i for i, line in enumerate(lines) if i > start and (line in links.values() or re.match(r"Resultado: ", line))), -1)
+        detail = [] if start < 0 else lines[start + 1:start + 14 if end < 0 else end]
+        # «(Oferta externa)»: the click only registered on Tecnoempleo; the employer ATS form is separate (TE-16).
+        entries.append({"reference": reference, "title": title, "company": re.sub(r"\s*\(Oferta externa\)$", "", detail[0], flags=re.I) if detail else None,
+                        "external": any(re.search(r"\(Oferta externa\)", line, re.I) for line in detail),
+                        "status": next((line for line in detail if STATUSES.match(line)), None), "detail": detail})
+    return {"items": entries[:limit], "items_on_page": len(entries), "past_last_page": False,
+            "next_url": next_page(page, lambda u: u.pathname == ROUTES["applications"], "pagina", page_number), "text": page["text"]}
+
+
+def editor_links(page):
+    """One entry per CV section: its open/add links once, then one link per existing item (the page repeats «Modificar» labels)."""
+    sections = {}
+    for link in page["links"]:
+        if not link["path"].startswith(EDITOR_PREFIX):
+            continue
+        try:
+            route = editor_route(link["path"])
+        except CliError:
+            continue
+        target = Url(route, ORIGIN)
+        editor = target.pathname[len(EDITOR_PREFIX):-len(".php")]
+        item_id = next((v for v in (target.get(k) for k in ("id", "idexperiencia", "idtecno", "ididiomas")) if v), None)
+        section = sections.setdefault(editor, {"editor": editor, "urls": [], "items": []})
+        if item_id:
+            if not any(item["id"] == item_id for item in section["items"]):
+                section["items"].append({"id": item_id, "url": route})
+        elif route not in section["urls"]:
+            section["urls"].append(route)
+    return list(sections.values())
+
+
+def inbox_items(page):
+    """The empty inbox says so in its text. shortcut: no non-empty inbox was ever captured, so a message row is any link to a
+    message page carrying an id; when the page is not empty and no such link is found, items and count are null (read text)."""
+    if re.search(r"no tienes ningún mensaje", page["text"] or "", re.I):
+        return {"items": [], "count": 0}
+    items = []
+    for link in page["links"]:
+        target = Url(link["path"], ORIGIN)
+        item_id = target.get("id") or target.get("idmensaje")
+        if re.search(r"mensaj", target.pathname, re.I) and item_id and not any(item["id"] == item_id for item in items):
+            items.append({"id": item_id, "label": link["label"], "url": ORIGIN + target.pathname + target.search})
+    return {"items": items, "count": len(items)} if items else {"items": None, "count": None}
+
+
+def search_query(keyword, filters, page):
+    if keyword and "te" in filters:
+        raise usage("Provide the keyword once.")
+    query = [("te", keyword)] if keyword else []
+    for name, values in filters.items():
+        if name in MULTI_SEARCH_KEYS and all(re.fullmatch(r"[0-9]+", v) for v in values):
+            query.append((name, "," + ",".join(dict.fromkeys(values)) + ","))
+        elif (name == "te" or name in TOGGLE_SEARCH_KEYS and values[0] == "1") and len(values) == 1:
+            query.append((name, values[0]))
+        else:
+            raise usage("Invalid filter name or value. See tecnoempleo buscar-empleo.")
+    if page:
+        query.append(("pagina", page))
+    return "?" + form_encode(query) if query else ""
+
+
+def search_filters(page):
+    form = next((f for f in page["forms"] if f["id"] == "pre"), None)
+    field = next((f for f in form["fields"] if f["name"] == "pr"), None) if form else None
+    toggles = {}
+    for link in page["links"]:
+        target = Url(link["path"], ORIGIN)
+        if target.pathname == ROUTES["search"]:
+            for name in TOGGLE_SEARCH_KEYS:
+                if target.get(name) == "1":
+                    toggles[name] = {"name": name, "value": "1", "label": link["label"]}
+    facets = {}
+    for item in page["facets"]:
+        facets.setdefault(item["name"], []).append(item)
+    return {"keyword": "te", "page": "pagina", "provinces": (field or {}).get("options") or [], "facets": facets, "toggles": list(toggles.values())}
+
+
+def choose_form(forms):
+    if len(forms) != 1:
+        raise unavailable("A single native form could not be identified. Inspect the offer or form fields first.")
+    return forms[0]
+
+
+def hydrate_editors(page, read, overrides=None):
+    """Fill the AJAX-populated selects of the CV editor forms from the portal's own option source."""
+    overrides, unresolved = overrides or {}, []
+    supported = {"get_pais_list", "get_provincia_list", "get_permisos_trabajo_list", "get_titulacion_list"}
+    for form in page["forms"]:
+        targets = {}
+        catalogs = sorted((f for f in form["fields"] if f.get("catalog")), key=lambda f: not f["catalog"]["self"])
+        params = {"ajax": "true"}  # the portal's AJAX select script keeps one parameter object across the form
+        for field in catalogs:
+            params.update(field["catalog"]["params"])
+            if params.get("action") not in supported:
+                continue
+            if field.get("controlId") and "#" + field["controlId"] in targets:
+                dependent = targets["#" + field["controlId"]]
+                if not dependent or dependent == "0":
+                    form["fields"] = [f for f in form["fields"] if f is not field]
+                    continue
+                params["value"] = dependent
+            try:
+                options = read("/_ajax/select_ajax.php?" + form_encode(params.items()))["catalog_options"]
+            except CliError as error:
+                if error.response_field or error.code not in (1, 4):
+                    raise
+                unresolved.append(field["name"])
+                continue
+            if not options:
+                form["fields"] = [f for f in form["fields"] if f is not field]
+                continue
+            if field["type"] != "select-multiple" and not any(o["selected"] for o in options):
+                options[0]["selected"] = True
+            field["options"] = options
+            field["value"] = next((o["value"] for o in options if o["selected"]), "")
+            if field["catalog"]["target"]:
+                chosen = overrides.get(field["name"], field["value"])
+                selection = (chosen[0] if chosen else None) if isinstance(chosen, list) else chosen
+                if selection is not None:
+                    targets[field["catalog"]["target"]] = selection
+    page["unresolved_catalogs"] = list(dict.fromkeys(unresolved))
+
+
+def saved_application_form(file, reference):
+    form = load_json(file, "Cannot read the saved application form JSON.")
+    if not isinstance(form, dict) or not isinstance(form.get("fields"), list) or any(
+            not isinstance(f, dict) or not isinstance(f.get("name"), str) or not isinstance(f.get("type"), str) or
+            f.get("options") is not None and (not isinstance(f["options"], list) or any(not isinstance(o, dict) or not isinstance(o.get("value"), str) for o in f["options"]))
+            for f in form["fields"]):
+        raise usage("The saved form must have native fields and option values.")
+    if not application_form_matches(form, reference):
+        raise usage("The saved form must be the native application POST for this offer.")
+    return form
+
+
+def application_form_matches(form, reference):
+    if form.get("method") != "POST" or not form.get("action"):
+        return False
+    action = url(form["action"])
+    references = action.get_all("refer") + [f.get("value") for f in form["fields"] if f["type"] == "hidden" and f["name"] in ("refer", "referencia")]
+    return action.pathname == "/enviar.php" and bool(references) and all(r == reference for r in references) and \
+        any(f["type"] == "submit" and f["name"] == "enviar" for f in form["fields"])
+
+
+def application_plan(offer, flags):
+    path = offer_route(offer)
+    reference = re.search(r"rf-([a-z0-9]+)", path, re.I)[1]
+    form = saved_application_form(flags.get("form-file"), reference)
+    fields = fields_from_file(flags.get("fields"))
+    # «Preguntas valorativas (Obligatorio)» sit on this form (TE-12). Their names are unconfirmed, so any visible
+    # control outside the 25/11 letter/CV controls counts as a question and must be answered.
+    known = ["idversion_curri_enviar", "idversion_curri", "select_cartas", "comentarios", "check_plant", "plantilla_titulo"]
+    question_fields = [f for f in form["fields"] if f["name"] and f["type"] not in ("hidden", "submit", "button", "reset") and (re.match(r"respuestas", f["name"], re.I) or f["name"] not in known)]
+    questions = list(dict.fromkeys(f["name"] for f in question_fields))
+    explicit = fields_from_file(flags.get("answers-file"))
+    if any(name not in questions for name in explicit):
+        raise usage("An answer refers to an unknown question.")
+
+    def answered(name):
+        value = explicit[name] if name in explicit else fields.get(name) if not flags.get("send") and not flags.get("answers-file") else None
+        flat = value if isinstance(value, list) else [value]
+        return value is not None and len(flat) > 0 and all(answer.strip() for answer in flat)
+
+    missing = [name for name in questions if not answered(name)]
+    if missing:
+        return {"offer": ORIGIN + path, "reference": reference, "status": "skipped", "reason": "missing_answers", "questions": missing,
+                "question_fields": [{**{k: f[k] for k in ("name", "type", "label", "required", "options") if k in f}, **({"value": f["value"]} if f["type"] == "radio" and "value" in f else {})}
+                                    for f in question_fields if f["name"] in missing]}
+    fields.update(explicit)
+    if flags.get("cv"):
+        cv = digits(flags["cv"], "CV version")
+        field = next((f for f in form["fields"] if f["name"] in ("idversion_curri", "idversion_curri_enviar")), None)
+        if not field or field["type"] == "hidden" and field.get("value") != cv:
+            raise unavailable("The saved form does not expose that CV version.")
+        if field["type"] != "hidden":
+            fields[field["name"]] = cv
+    request = native_request(form, fields, "enviar", validate_required=True, redact_hidden=not flags.get("send"), mask_credentials=not flags.get("send"))
+    # The current final form (25/11) is multipart; the preview lists its parts in order, the browser adds the boundary.
+    if request["method"] != "POST" or request["path"].split("?")[0] != "/enviar.php" or request["encoding"] not in ("application/x-www-form-urlencoded", "multipart/form-data"):
+        raise unavailable("Unexpected application destination, method or encoding.")
+    destination = url(request["path"])
+    request_references = destination.get_all("refer") + [v for n, v in request["fields"] if n in ("refer", "referencia")]
+    if not request_references or any(v != reference for v in request_references):
+        raise usage("The final POST does not match the offer reference.")
+    return {"offer": ORIGIN + path, "reference": reference, "status": "ready", "request": request, "form_fields": form_fields(form)}
+
+
+def send_plan(browser, plan):
+    def contains(page):
+        for link in page["links"]:
+            target = Url(link["path"], ORIGIN)
+            if target.pathname == PROFESSIONALS + "leeroff5.php" and target.get("refer") == plan["reference"] or \
+                    target.pathname == ROUTES["application"] and target.get("referencia") == plan["reference"]:
+                return True
+        return False
+
+    offer, reference = plan["offer"], plan["reference"]
+
+    def listing():
+        return browser.read(ROUTES["applications"], account=True)
+
+    def unconfirmed(http):
+        error = CliError(4, "Application outcome unconfirmed. Check the candidate list before retrying.", http)
+        error.write_unknown = True
+        return error
+
+    if contains(listing()):
+        return {"offer": offer, "reference": reference, "status": "skipped", "reason": "already_applied"}
+    page = browser.read(offer_route(offer), account=True)
+    if not any(f["method"] == "GET" and f["action"] == "/validacion_enviar.php" and any(x["name"] == "refer" and x["value"] == reference for x in f["fields"]) for f in page["forms"]):
+        return {"offer": offer, "reference": reference, "status": "skipped", "reason": "offer_unavailable"}
+    try:
+        browser.send_application(plan["request"]["path"], plan["request"]["body"] if plan["request"]["body"] is not None else plan["request"]["fields"])
+    except CliError as error:
+        # 403/429/challenge, a 4xx or a refused route answered without taking the POST; the rest may have landed.
+        if not error.write_unknown:
+            raise
+        raise unconfirmed(error.http) from None
+    try:
+        if contains(listing()):
+            return {"offer": offer, "reference": reference, "status": "sent", "verified": True}
+    except CliError as error:
+        raise unconfirmed(error.http) from None
+    raise unconfirmed(None)
+
+
+def template_preview(method, path, next_step):
+    return {"dry_run": True, "transmitted": False, "source": "route_template", "request": None, "method": method, "path": path, "next_step": next_step}
+
+
+def perform(command, args, flags):
+    if command == "apply" and flags.get("dry-run") and flags.get("send"):
+        raise usage("Choose --dry-run or --send.")
+    fields = fields_from_file(flags.get("fields"))
+    filters = fields_from_args(flags.get("filter"))
+    limit = int(digits(flags.get("limit", "25"), "Limit"))
+    number = int(digits(flags.get("page", "1"), "Page"))
+    path = None
+    if command in ("offer", "apply", "registration-preview"):
+        path = offer_route(args[0])
+    if command == "application":
+        if not re.fullmatch(r"[a-z0-9]{20}", args[0], re.I):
+            raise usage("Use a reference from applications.")
+        path = ROUTES["application"] + "?referencia=" + args[0]
+    if flags.get("editor"):
+        path = editor_route(flags["editor"])
+    if command in ("screening", "screening-read"):
+        if not flags.get("url-file"):
+            raise usage("Supply a file containing the screening URL.")
+        try:
+            value = trim(Path(flags["url-file"]).read_text())
+        except OSError:
+            raise usage("Cannot read the screening URL file.") from None
+        parsed = url(value)
+        if parsed.pathname != ROUTES["screening"] or not parsed.search:
+            raise usage("Expected a Tecnoempleo screening link.")
+        if not parsed.get("TK"):
+            raise usage("The screening link lacks its native token.")
+        path = checked_params(parsed, ["TK", "refer", "utm_source", "utm_medium", "utm_content"])
+    if flags.get("cv"):
+        digits(flags["cv"], "CV version")
+    if command == "apply" and flags.get("form-file"):
+        plan = application_plan(args[0], flags)
+        if plan["status"] == "skipped":
+            return {**plan, "transmitted": False}
+        if flags.get("send"):
+            return browser_session(lambda browser: send_plan(browser, plan))
+        return {"dry_run": True, "transmitted": False, "source": "saved_native_form", "request": plan["request"], "form_fields": plan["form_fields"]}
+    if command == "apply":
+        raise usage("This application action requires --form-file. No registration GET is performed.")
+    if not flags.get("live-form") and command == "registration-preview":
+        return {"dry_run": True, "transmitted": False, "source": "route_template", "offer": ORIGIN + path, "registration_blocked": True,
+                "first_step": {"method": "GET", "path": "/validacion_enviar.php", "query": [["refer", re.search(r"rf-([a-z0-9]+)", path)[1]], ["TK", "<redacted>"]]}, "final_request": None}
+    if command == "screening" and flags.get("form-file"):
+        if flags.get("live-form"):
+            raise usage("Choose --form-file or --live-form.")
+        form = load_json(flags["form-file"], "Cannot read the saved native form.")
+        if not isinstance(form, dict) or not isinstance(form.get("fields"), list) or form.get("method") != "POST" or url(form.get("action")).pathname != ROUTES["screening"]:
+            raise usage("Expected a saved native questionnaire POST form.")
+        request = native_request(form, fields, flags.get("submit"), validate_required=True, redact_hidden=True)
+        if request["method"] != "POST" or url(request["path"]).pathname != ROUTES["screening"]:
+            raise unavailable("Unexpected native form destination.")
+        return {"dry_run": True, "transmitted": False, "source": "saved_form", "request": request, "form_fields": form_fields(form)}
+    if not flags.get("live-form") and command == "screening":
+        return template_preview("POST", ROUTES["screening"], "Supply --form-file with a saved form or use --live-form to inspect the questions.")
+
+    def run(browser):
+        read = browser.read
+        if command == "offer":
+            page = read(path)
+            company = next((link for link in page["links"] if COMPANY_PATH.fullmatch(link["path"])), None)
+            return {**safe_page(page, path), **({"company_url": ORIGIN + company["path"]} if company else {}), "reference": re.search(r"rf-([a-z0-9]+)", path)[1], **offer_traits(page["text"]),
+                    "forms": [{"id": f["id"], "fields": form_fields(f)} for f in page["forms"] if f["method"] == "POST"]}
+        if command == "registration-preview":
+            page = read(path, account=True)
+            opening = next((f for f in page["forms"] if f["method"] == "GET" and f["action"] == "/validacion_enviar.php"
+                            and any(x["name"] == "refer" for x in f["fields"]) and any(x["name"] == "TK" for x in f["fields"])), None)
+            if not opening:
+                raise unavailable("The offer page does not expose a registration control.")
+            step = native_request(opening, {}, None, redact_hidden=True)
+            return {"dry_run": True, "transmitted": False, "source": "live_offer", "offer": ORIGIN + path, **offer_traits(page["text"]),
+                    "registration_blocked": True, "first_step": {"method": step["method"], "path": step["path"], "query": step["fields"]}, "final_request": None}
+        if command == "applications":
+            if any(key not in APPLICATION_KEYS or key == "pagina" for key in filters):
+                raise usage("Use native application list filters and --page.")
+            query = [("pagina", flags["page"])] if flags.get("page") else []
+            for key, values in filters.items():
+                if len(values) != 1:
+                    raise usage("Application filters take one value per name.")
+                query.append((key, values[0]))
+            return application_results(read(ROUTES["applications"] + ("?" + form_encode(query) if query else ""), account=True), number, limit)
+        if command in ("application", "screening-read", "inbox"):
+            target = path or ROUTES["inbox"]
+            page = read(target, account=command != "screening-read")
+            return {**safe_page(page, target), **inbox_items(page)} if command == "inbox" else safe_page(page, target)
+        if command == "profile":
+            target = path or ROUTES["profile"] + "?idversion_curri=" + cv_version(flags)
+            page = read(target, account=not flags.get("editor"), signature=lambda p: any(x["name"] == "idversion_curri" for f in p["forms"] for x in f["fields"]))
+            if flags.get("editor") and (not page["forms"] or page["login"]):
+                raise unavailable("The CV editor form is unavailable.")
+            if flags.get("editor"):
+                hydrate_editors(page, read)
+            return {**safe_page(page, target), "editors": editor_links(page), "unresolved_catalogs": page.get("unresolved_catalogs", []), "forms": [
+                {"id": f["id"], "fields": [{**row, **({} if row["type"] == "hidden" else {"value": next((x.get("value") for x in f["fields"] if x["name"] == row["name"] and x["type"] == row["type"]), None)})}
+                                           for row in form_fields(f)]} for f in page["forms"]]}
+        if command == "filters":
+            return search_filters(read(ROUTES["filters"]))
+        if command == "search":
+            target = ROUTES["search"] + search_query(args[0] if args else None, filters, flags.get("page"))
+            page = read(target, allow_redirect=True)
+            if page.get("redirected"):
+                return {"items": [], "items_on_page": 0, "total": 0, "next_url": None, "redirected": True,
+                        "note": "No results: the site redirects an empty search to a different suggested keyword."}
+            if not page["cards"] and offer_links(page):
+                raise drift_error("buscar-ofertas", "page.cards")
+            # Cards carry company, date, place and mode; province searches also list 100% remote offers (TE-6).
+            items = [{**{k: v for k, v in card.items() if k != "path"}, "url": card["path"] and ORIGIN + card["path"], "remote": bool(re.search("remoto", card["location"] or "", re.I))} for card in page["cards"]]
+            total = next((int(m[1]) for m in (re.match(r"([0-9]+)\s+Ofertas", h, re.I) for h in page["headings"]) if m), None)
+            return {"items": items[:limit], "items_on_page": len(items), "total": total, "next_url": next_page(page, lambda u: u.pathname == ROUTES["search"], "pagina", number), **safe_page(page, target)}
+        page = read(path, account=command not in ("screening", "profile-update"))
+        if command == "profile-update":
+            hydrate_editors(page, read, fields)
+        submit = flags.get("submit")
+        form = choose_form([f for f in page["forms"] if f["method"] == "POST" and f["action"] and (not submit or any(x["type"] == "submit" and x["name"] == submit for x in f["fields"]))])
+        request = native_request(form, fields, submit, validate_required=True, redact_hidden=True)
+        if request["method"] != "POST" or request["path"].split("?")[0] != path.split("?")[0]:
+            raise unavailable("Unexpected form destination or method.")
+        return {"dry_run": True, "transmitted": False, "request": request, "form_fields": form_fields(form)}
+
+    return browser_session(run, public_read=command in ("offer", "filters", "search"))
+
+
+def native_path(route, allowed, params):
+    target = url(route)
+    for name, values in fields_from_args(params).items():
+        if allowed is None or name not in allowed or target.has(name):
+            raise usage("This action does not accept that parameter.")
+        for value in values:
+            target.append(name, value)
+    return target.pathname + target.search
+
+
+def native_endpoint(entry, args, flags):
+    method, route = entry["route"].split(" ")
+    handler = entry["handler"]
+    if handler == "blocked":
+        return {"method": method, "path": native_path(route, entry.get("query_keys"), flags.get("param")), "dry_run": True, "transmitted": False}
+    if handler == "registration-preview":
+        return perform(handler, args, flags)
+    if handler == "registration-view":
+        # A GET here can register an application like its POST sibling (README): always blocked, never fetched.
+        return {"method": method, "path": native_path(route, entry.get("query_keys"), flags.get("param")), "dry_run": True, "transmitted": False}
+    if handler in ("editor", "editor-preview"):
+        if flags.get("url") and flags.get("cv"):
+            raise usage("Choose --url or --cv.")
+        editor_path = editor_route(flags["url"]) if flags.get("url") else route + "?idversion_curri=" + digits(cv_version(flags), "CV version")
+        if editor_path.split("?")[0] != route:
+            raise usage("The editor URL belongs to a different action.")
+        if handler == "editor-preview" and not flags.get("live-form"):
+            fields_from_file(flags.get("fields"))
+            return template_preview(method, route, "Use --live-form to inspect the current CV editor and validate changes.")
+        return perform("profile" if handler == "editor" else "profile-update", [], {**flags, "editor": editor_path})
+    if handler == "catalog":
+        path = editor_route(flags.get("editor"))
+
+        def run(browser):
+            page = browser.read(path)
+            fields = [{"name": f["name"], "action": dict(f["catalog"]["params"]).get("action")} for form in page["forms"] for f in form["fields"] if f.get("catalog")]
+            if flags.get("action") and not any(f["action"] == flags["action"] for f in fields):
+                raise unavailable("This editor does not expose the requested catalog.")
+            hydrate_editors(page, browser.read)
+            return {"path": route, "unresolved_catalogs": page["unresolved_catalogs"], "catalogs": [
+                {**f, "options": next((x.get("options") or [] for form in page["forms"] for x in form["fields"] if x["name"] == f["name"]), [])}
+                for f in fields if not flags.get("action") or f["action"] == flags["action"]]}
+
+        return browser_session(run)
+    if handler == "read":
+        path = native_path(route, entry.get("query_keys"), flags.get("param"))
+        account = route.startswith(PROFESSIONALS)
+
+        def run(browser):
+            page = browser.read(path, account=account)
+            return {**safe_page(page, path), "forms": [{"path": Url(f["action"], ORIGIN).pathname, "fields": form_fields(f)} for f in page["forms"] if f["method"] == "POST" and f["action"]]}
+
+        return browser_session(run, public_read=not account)
+    if handler == "help-search":
+        if not trim(args[0]):
+            raise usage("Enter a help search keyword.")
+
+        def run(browser):
+            page = browser.read("/ayuda.php")
+            form = choose_form([f for f in page["forms"] if f["method"] == "POST" and f["action"] == "/ayuda.php"
+                                and any(x["name"] == "pclave" for x in f["fields"]) and any(x["name"] == "buscar" for x in f["fields"])])
+            response = browser.search_help(native_request(form, {"pclave": args[0]}, "buscar")["body"])
+            if response.get("redirected"):
+                raise unavailable("The help search redirected instead of returning results.")
+            return safe_page(response, route)
+
+        return browser_session(run)
+    if handler == "company":
+        target = url(args[0])
+        if target.search or not COMPANY_PATH.fullmatch(target.pathname):
+            raise usage("Use a company URL ending in /re-ID.")
+        return browser_session(lambda browser: safe_page(browser.read(target.pathname), target.pathname), public_read=True)
+    if handler == "technology":
+        technology = re.sub(r"\s+", "-", trim(args[0]).lower())
+        if not technology or technology in (".", "..") or re.search(r"[/?\\]", technology):
+            raise usage("Use a native technology slug.")
+        path = "/ofertas-trabajo/" + quote(technology, safe="!'()*-._~")
+
+        def run(browser):
+            page = browser.read(path)
+            return {**safe_page(page, path), "items": offer_links(page), "next_url": next_page(page, lambda u: u.pathname == ROUTES["search"], "pagina", 1)}
+
+        return browser_session(run, public_read=True)
+    if handler in ("offer-preview", "preview"):
+        offer = offer_route(args[0]) if handler == "offer-preview" else None
+        expected = offer if route.startswith("/{offer}/") else route
+        fields = fields_from_file(flags.get("fields"))
+
+        def preview(forms):
+            eligible = [f for f in forms if f["method"] == "POST" and f["action"] and url(f["action"]).pathname == expected
+                        and (not flags.get("control") or any(x["name"] == flags["control"] for x in f["fields"]))]
+            form = choose_form(eligible)
+            submit = flags["control"] if any(x["name"] == flags.get("control") and x["type"] == "submit" for x in form["fields"]) else None
+            request = native_request(form, fields, submit, redact_hidden=True)
+            if request["method"] != "POST" or request["path"].split("?")[0] != expected:
+                raise unavailable("Unexpected native form destination.")
+            return {"dry_run": True, "transmitted": False, "request": request, "form_fields": form_fields(form)}
+
+        if flags.get("form-file") and flags.get("live-form"):
+            raise usage("Choose --form-file or --live-form.")
+        if flags.get("form-file"):
+            form = load_json(flags["form-file"], "Cannot read the saved native form.")
+            if not isinstance(form, dict) or not isinstance(form.get("fields"), list):
+                raise usage("Expected a saved native form.")
+            return {**preview([form]), "source": "saved_form"}
+        sample = json.loads((ROOT / "fixtures" / entry["sample"]).read_text()) if entry.get("sample") else None
+        sample_forms = [f for f in ((sample or {}).get("requests") or (sample or {}).get("forms") or []) if f.get("method") and any((x.get("name") if isinstance(x, dict) else x) for x in f.get("fields") or [])]
+        if not flags.get("live-form"):
+            candidates = [f for f in sample_forms if not flags.get("control") or any((x.get("name") if isinstance(x, dict) else x) == flags["control"] for x in f["fields"])]
+            if flags.get("control") and sample_forms and not candidates:
+                raise usage("The shipped sample has no such form control.")
+            if len(candidates) != 1:
+                return template_preview(method, expected, "Supply --form-file, use --control to choose a sample, or use --live-form to inspect the current form.")
+            form = candidates[0]
+            action = form.get("path") or form.get("action")
+            return {**preview([{"method": form["method"], "encoding": "application/x-www-form-urlencoded", "action": expected if "{" in action else action,
+                                "fields": [{"value": "", **f} for f in ({"name": x, "type": "text"} if isinstance(x, str) else x for x in form["fields"]) if f.get("name")]}]), "source": "shipped_sample"}
+        if not offer and not entry.get("form_source") and not any(r["route"] == "GET " + route and r["handler"] != "blocked" for r in INVENTORY["routes"]):
+            raise unavailable("Provide --form-file with an already captured native form.")
+        path = offer or entry.get("form_source") or route + ("?idversion_curri=" + cv_version(flags) if route == ROUTES["profile"] else "")
+        return browser_session(lambda browser: {**preview(browser.read(path, account=path.startswith(PROFESSIONALS))["forms"]), "source": "live_form"})
+    return perform(handler, args, flags)
+
+
+def drift_error(command, field):
+    """The family exit table (README); names and next steps only describe it."""
+    error = CliError(4, f"Response drift in {command}: {field}", None, "Run `tecnoempleo drift` to check local fixtures. Inspect the website and update the parser and fixtures if the field has changed.")
+    error.drift, error.details = True, {"command": command, "field": field}
+    return error
+
+
+EXITS = {
+    1: ("failed", False, "Local CLI failure. If it repeats, check the site for changes."),
+    2: ("usage", False, "Fix the arguments; see tecnoempleo COMMAND --help."),
+    3: ("session", True, "Open Tecnoempleo once in the owner Chrome (signed in), then retry."),
+    4: ("unavailable", False, "Tecnoempleo failed, rejected the request or the resource is unavailable. Read the message; do not retry blindly."),
+    5: ("blocked", False, "Stop. Wait out the challenge, rate limit, cooldown or the other running command before any retry."),
 }
 
-function checkedParams(parsed, keys) {
-  if ([...parsed.searchParams.keys()].some(key => !keys.includes(key))) throw usage('This read route does not accept those query parameters.');
-  return parsed.pathname + parsed.search;
-}
 
-function offerRoute(value) {
-  const parsed = url(value);
-  if (!offerPath.test(parsed.pathname)) throw usage('Expected an offer permalink ending in /rf-REFERENCE.');
-  return parsed.pathname;
-}
-
-function editorRoute(value) {
-  const parsed = url(value);
-  if (!editors.some(name => parsed.pathname === editorPrefix + name + '.php')) throw usage('Expected a CV editor URL from profile.');
-  if (parsed.searchParams.has('cmd_accion') && parsed.searchParams.getAll('cmd_accion').some(x => x !== 'cargar')) {
-    throw usage('Only the CV editor’s load action can be fetched.');
-  }
-  return checkedParams(parsed, editorKeys);
-}
-
-function fieldsFromArgs(entries = []) {
-  const pairs = Object.create(null);
-  for (const entry of entries) {
-    const separator = entry.indexOf('=');
-    if (separator < 1) throw usage('Pass filters as NAME=VALUE.');
-    const key = entry.slice(0, separator);
-    (pairs[key] ??= []).push(entry.slice(separator + 1));
-  }
-  return pairs;
-}
-
-async function fieldsFromFile(path) {
-  if (!path) return {};
-  try {
-    const value = JSON.parse(await readFile(path, 'utf8'));
-    if (!value || typeof value !== 'object' || Array.isArray(value) ||
-        Object.values(value).some(x => !(typeof x === 'string' || Array.isArray(x) && x.every(y => typeof y === 'string')))) throw new Error();
-    return value;
-  } catch {
-    throw usage('Fields file must be a JSON object of field names and string values or string arrays.');
-  }
-}
-
-function formFields(form) {
-  return form.fields.filter(field => !credential.test(field.name)).map(({ name, type, label, required, maximum, options, value, checked }) => ({
-    name, type, label, required, maximum, options,
-    choice: ['radio', 'checkbox'].includes(type) ? { value, checked } : undefined,
-  }));
-}
-
-function nativeRequest(form, values, submitName, { validateRequired = false, redactHidden = false, maskCredentials = true } = {}) {
-  const submitters = form.fields.filter(f => f.type === 'submit');
-  const submitter = submitName ? submitters.find(f => f.name === submitName) : submitters.length === 1 ? submitters[0] : null;
-  if (submitName && !submitter) throw usage('Unknown submit control.');
-  if (!submitter && submitters.length > 1) throw usage('Choose one native submit control with --submit.');
-  const path = submitter?.submitAction ?? form.action;
-  const method = submitter?.submitMethod ?? form.method;
-  const encoding = submitter?.submitEncoding ?? form.encoding;
-  if (!path || submitter?.submitAction === null) throw unavailable('The native form has an external destination.');
-  const controls = form.fields.filter(x => !['button', 'reset', 'image', 'submit'].includes(x.type));
-  const editable = controls.filter(x => !['hidden', 'file', 'password'].includes(x.type) && !credential.test(x.name));
-  const overrides = new Map();
-  for (const [name, given] of Object.entries(values)) {
-    const fields = editable.filter(x => x.name === name);
-    if (!fields.length) throw usage('Field is absent from the chosen form or cannot be edited.');
-    const candidates = fields.flatMap(f => f.options?.map(x => x.value) || (['radio', 'checkbox'].includes(f.type) ? [f.value] : []));
-    const replacements = Array.isArray(given) ? given : [given];
-    if (replacements.length > 1 && (fields[0].type === 'radio' || fields.length === 1 && fields[0].type !== 'select-multiple')) throw usage('A single-value field received multiple values.');
-    if (candidates.length && replacements.some(x => !candidates.includes(x))) throw usage('A value is not offered by the native field.');
-    const maximum = fields.find(f => f.maximum)?.maximum;
-    if (maximum && replacements.some(x => x.length > maximum)) throw usage('A field exceeds its native maximum length.');
-    overrides.set(name, replacements);
-  }
-  const result = [];
-  const written = new Set();
-  for (const field of controls) {
-    if (overrides.has(field.name) && editable.includes(field)) {
-      if (!written.has(field.name)) result.push(...overrides.get(field.name).map(value => [field.name, value]));
-      written.add(field.name);
-      continue;
+def doctor(live):
+    until = transport.pacer().state()["until"]
+    data = {
+        "python": platform.python_version(),
+        "cli": {"routes": len(INVENTORY["routes"]), "endpoints_doc": "docs/endpoints.md", "manifest": "fixtures/manifest.json"},
+        "config": {"file": str(transport.config_file()), "exists": transport.config_file().exists(), "TECNOEMPLEO_CV_ID": bool(setting("TECNOEMPLEO_CV_ID"))},
+        "secrets": {"names": [], "note": "No password is read or stored. Every request is plain HTTP with the session cookies copied from the owner Chrome profile files (TECNOEMPLEO_CHROME_PROFILE), "
+                    "kept in a 0600 file (auth status). The login and sign-up pages of Tecnoempleo sit behind a Cloudflare managed challenge no HTTP client passes."},
+        "auth_source": "chrome-profile",
+        "chrome_profile": {"setting": "TECNOEMPLEO_CHROME_PROFILE", "exists": os.path.exists(transport.chrome_profile())},
+        "state": {"state_file": str(transport.state_file()), "cooldown_seconds_left": max(0, math.ceil(until - time.time()))},
+        "exit_codes": {0: {"outcome": "ok", "meaning": "Success or preview."}, **{code: {"outcome": name, "meaning": meaning} for code, (name, _, meaning) in EXITS.items()}},
+        "live": None,
     }
-    if (field.type === 'file') {
-      if (field.required) throw unavailable('This form requires a local attachment.');
-      continue;
-    }
-    if (['checkbox', 'radio'].includes(field.type) && !field.checked) continue;
-    const selected = field.options ? field.options.filter(x => x.selected).map(x => x.value) : [field.value];
-    const redact = maskCredentials && (credential.test(field.name) || field.type === 'password') || redactHidden && field.type === 'hidden' && !['idversion_curri', 'idversion_curri_enviar', 'refer', 'referencia'].includes(field.name);
-    result.push(...selected.map(value => [field.name, redact ? '<redacted>' : value]));
-  }
-  if (validateRequired && controls.some(field => field.required && !result.some(([name, value]) => name === field.name && value))) {
-    throw usage('Fill the native required fields before preparing a request.');
-  }
-  if (submitter?.name) result.push([submitter.name, submitter.value]);
-  const source = url(path);
-  if (redactHidden) {
-    for (const key of [...source.searchParams.keys()]) {
-      if (credential.test(key) || !['refer', 'referencia', 'idversion_curri', 'insercion', 'lang'].includes(key)) {
-        source.searchParams.set(key, '<redacted>');
-      }
-    }
-  }
-  const visiblePath = source.pathname + source.search;
-  const body = encoding === 'application/x-www-form-urlencoded' ? new URLSearchParams(result).toString() : null;
-  return { method, path: visiblePath, encoding, fields: result, body };
-}
+    if live:  # One GET of the account page; a dead session is re-read from the owner Chrome's files and the page is read once more.
+        account = PROFESSIONALS + "candidat.php"
 
-function safePage(page, path) {
-  return { path: path.split('?')[0], http: page.status, title: page.title, headings: page.headings, text: page.text };
-}
+        def run(browser):
+            page = browser.read(account, account=True)
+            return {"path": account, "http": page["status"], "authenticated": bool(page["authenticated"])}
 
-// What the offer page tells before «Inscribirme a Oferta» (TE-2, TE-10, TE-12).
-function offerTraits(text) {
-  const lines = text.split('\n');
-  const start = lines.findIndex(line => /^Preguntas Valorativas\b/i.test(line));
-  const questions = [];
-  for (let index = start + 1; start >= 0 && /^\d+ - /.test(lines[index] || ''); index++) questions.push(lines[index].replace(/^\d+ - /, ''));
-  return {
-    // That button registers an external offer at once and leaves for the employer ATS; the CLI cannot finish it.
-    external: lines.some(line => /^En esta oferta serás redirigid[oa] a la p[aá]gina web de la empresa/i.test(line)),
-    announced_questions: questions,
-  };
-}
+        data["live"] = browser_session(run)
+    return data
 
-function offerLinks(page) {
-  const offers = new Map();
-  for (const link of page.links) {
-    const parsed = new URL(link.path, origin);
-    if (!offerPath.test(parsed.pathname) || !link.label) continue;
-    const reference = parsed.pathname.match(/rf-([a-z\d]+)/i)[1];
-    if (!offers.has(reference)) offers.set(reference, { reference, title: link.label, url: origin + parsed.pathname });
-  }
-  return [...offers.values()];
-}
 
-function nextPage(page, route, queryKey, current) {
-  const next = page.links.find(link => {
-    const u = new URL(link.path, origin);
-    return route(u) && (link.rel?.split(/\s+/).includes('next') || Number(u.searchParams.get(queryKey)) === current + 1);
-  });
-  return next?.path ?? null;
-}
+def drift(live):
+    """Offline: every catalogued fixture exists and every handler is implemented. --live: the pinned public assets still carry the literals the CLI depends on."""
+    problems = []
+    for row in INVENTORY["routes"]:
+        for file in [f for f in (row.get("sample"), row.get("output")) if f]:
+            if not (ROOT / "fixtures" / file).exists():
+                problems.append({"missing_fixture": file})
+        if row["handler"] not in NATIVE_SPECS and row["handler"] not in COMMANDS:
+            problems.append({"unknown_handler": row["handler"], "command": row["command"]})
+        if row["classification"] == "read" and row.get("output") and (ROOT / "fixtures" / row["output"]).exists():
+            sample = json.loads((ROOT / "fixtures" / row["output"]).read_text())
+            field = sample["ok"] and response_drift(row["command"], sample["data"])
+            if field:
+                problems.append({"command": row["command"], "field": field})
+    bundles = []
+    for bundle in INVENTORY["bundles"] if live else []:
+        status, body = browser_session(lambda browser: browser.fetch_asset(bundle["url"]))
+        text = body.decode("utf-8", errors="replace")
+        result = {"url": bundle["url"], "http": status, "same_bytes": hashlib.sha256(body).hexdigest() == bundle["sha256"] if bundle.get("sha256") else None,
+                  "missing_literals": [lit for lit in bundle["literals"] if lit not in text] if status == 200 else bundle["literals"]}
+        bundles.append(result)
+        if result["http"] != 200 or result["same_bytes"] is False or result["missing_literals"]:
+            problems.append(result)
+    data = {"routes": len(INVENTORY["routes"]), "bundles": bundles if live else None, "drift": problems}
+    if problems:
+        error = CliError(1, "Drift detected: see error.details.")
+        error.details = data
+        raise error
+    return data
 
-function applicationResults(page, pageNumber, limit) {
-  const links = new Map();
-  for (const link of page.links) {
-    const target = new URL(link.path, origin);
-    if (target.pathname === professionals + 'leeroff5.php' && target.searchParams.has('refer')) {
-      links.set(target.searchParams.get('refer'), link.label);
-    }
-  }
-  const statuses = /^(?:Pendiente de leer|En proceso|Descartad[oa]|Finalizad[oa]|Preseleccionad[oa]|Seleccionad[oa]|CV leído|Proceso finalizado)\b/i;
-  // Past the last page the site renders the last page again with its own number active (TE-7).
-  if (page.activePage && page.activePage !== pageNumber) {
-    return { items: [], items_on_page: 0, past_last_page: true, last_page: page.activePage, next_url: null, text: null };
-  }
-  const entries = [...links].filter(([, title]) => title).map(([reference, title]) => {
-    const lines = page.text.split('\n');
-    const start = lines.indexOf(title);
-    // The last card ends at the «Resultado: 7-12 de 36 Candidaturas» footer, not 14 lines later (certificate text follows).
-    const end = lines.findIndex((line, index) => index > start && ([...links.values()].includes(line) || /^Resultado: /.test(line)));
-    const detail = start < 0 ? [] : lines.slice(start + 1, end < 0 ? start + 14 : end);
-    // «(Oferta externa)»: the click only registered on Tecnoempleo; the employer ATS form is separate (TE-16).
-    const external = detail.some(line => /\(Oferta externa\)/i.test(line));
-    return { reference, title, company: detail[0]?.replace(/\s*\(Oferta externa\)$/i, '') ?? null, external,
-      status: detail.find(line => statuses.test(line)) || null, detail };
-  });
-  return { items: entries.slice(0, limit), items_on_page: entries.length, past_last_page: false,
-    next_url: nextPage(page, u => u.pathname === routes.applications, 'pagina', pageNumber), text: page.text };
-}
 
-// One entry per CV section: its open/add links once, then one link per existing item (the page repeats «Modificar» labels).
-function editorLinks(page) {
-  const sections = new Map();
-  for (const link of page.links) {
-    if (!link.path.startsWith(editorPrefix)) continue;
-    let route;
-    try { route = editorRoute(link.path); } catch { continue; }
-    const target = new URL(route, origin);
-    const editor = target.pathname.slice(editorPrefix.length, -'.php'.length);
-    const id = ['id', 'idexperiencia', 'idtecno', 'ididiomas'].map(key => target.searchParams.get(key)).find(Boolean);
-    if (!sections.has(editor)) sections.set(editor, { editor, urls: [], items: [] });
-    const section = sections.get(editor);
-    if (id) { if (!section.items.some(item => item.id === id)) section.items.push({ id, url: route }); }
-    else if (!section.urls.includes(route)) section.urls.push(route);
-  }
-  return [...sections.values()];
-}
+def success(data, warnings=()):
+    emit({"schema_version": 2, "ok": True, "outcome": "preview" if isinstance(data, dict) and data.get("dry_run") else "ok", "exit_code": 0, "data": data, "error": None,
+          **({"warnings": list(warnings)} if warnings else {})})
 
-// The empty inbox says so in its text. shortcut: no non-empty inbox was ever captured, so a message row is any link to a
-// message page carrying an id; when the page is not empty and no such link is found, items and count are null (read text).
-function inboxItems(page) {
-  if (/no tienes ningún mensaje/i.test(page.text || '')) return { items: [], count: 0 };
-  const items = [];
-  for (const link of page.links || []) {
-    const target = new URL(link.path, origin);
-    const id = target.searchParams.get('id') || target.searchParams.get('idmensaje');
-    if (/mensaj/i.test(target.pathname) && id && !items.some(item => item.id === id)) {
-      items.push({ id, label: link.label, url: origin + target.pathname + target.search });
-    }
-  }
-  return items.length ? { items, count: items.length } : { items: null, count: null };
-}
 
-function searchQuery(keyword, filters, page) {
-  if (keyword && filters.te) throw usage('Provide the keyword once.');
-  const query = new URLSearchParams();
-  if (keyword) query.set('te', keyword);
-  for (const [name, values] of Object.entries(filters)) {
-    if (multiSearchKeys.includes(name) && values.every(value => /^\d+$/.test(value))) {
-      query.set(name, ',' + [...new Set(values)].join(',') + ',');
-    } else if ((name === 'te' || toggleSearchKeys.includes(name) && values[0] === '1') && values.length === 1) {
-      query.set(name, values[0]);
-    } else {
-      throw usage('Invalid filter name or value. See tecnoempleo buscar-empleo.');
-    }
-  }
-  if (page) query.set('pagina', page);
-  return query.size ? '?' + query : '';
-}
+def parse_args(args, spec):
+    """util.parseArgs, strict: --name VALUE or --name=VALUE, flags take no value, no abbreviations or short options; `--` ends the options."""
+    values, positionals, rest = {}, [], list(args)
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--":
+            positionals += rest
+            break
+        if not arg.startswith("-") or arg == "-":
+            positionals.append(arg)
+            continue
+        name, equals, value = arg[2:].partition("=") if arg.startswith("--") else (None, "", "")
+        if name not in spec:
+            raise ValueError(arg)
+        if spec[name] == "flag":
+            if equals:
+                raise ValueError(arg)
+            values[name] = True
+            continue
+        if not equals:
+            if not rest or rest[0].startswith("-") and rest[0] != "-":
+                raise ValueError(arg)
+            value = rest.pop(0)
+        values[name] = values.get(name, []) + [value] if spec[name] == "list" else value
+    return values, positionals
 
-function searchFilters(page) {
-  const provinces = page.forms.find(form => form.id === 'pre')?.fields.find(field => field.name === 'pr')?.options || [];
-  const toggles = page.links.flatMap(link => {
-    const target = new URL(link.path, origin);
-    return target.pathname === routes.search ? toggleSearchKeys.filter(key => target.searchParams.get(key) === '1')
-      .map(name => ({ name, value: '1', label: link.label })) : [];
-  });
-  return { keyword: 'te', page: 'pagina', provinces,
-    facets: Object.groupBy(page.facets || [], item => item.name),
-    toggles: [...new Map(toggles.map(item => [item.name, item])).values()] };
-}
 
-function chooseForm(forms) {
-  if (forms.length !== 1) throw unavailable('A single native form could not be identified. Inspect the offer or form fields first.');
-  return forms[0];
-}
+def run(argv):
+    if argv[:1] == ["api"]:
+        argv = argv[1:]
+        if not argv or argv[0] in HELP_FLAGS:
+            return print(api_help())
+    command, *args = argv or [None]
+    if not command or command in HELP_FLAGS:
+        return print(help_text())
+    live = "--live" in args
+    if command == "doctor":
+        if any(x in HELP_FLAGS for x in args):
+            return print("Usage: tecnoempleo doctor [--live]\n\nOffline self-check. JSON output by default. No network.\n  --live  Also read the account page once over HTTP (one GET; never signs in or retries).")
+        if any(x != "--live" for x in args):
+            raise usage("doctor takes only --live.")
+        return success(doctor(live))
+    if command == "auth":
+        operation, *rest = args or [None]
+        if operation not in ("login", "status", "logout"):
+            raise usage("Usage: tecnoempleo auth login [--cookie-file FILE|-] | status | logout")
+        if operation == "login":
+            try:
+                values, _ = parse_args(rest, {"cookie-file": "string"})
+            except ValueError:
+                raise usage("auth login takes --cookie-file FILE|-.") from None
+            if not values.get("cookie-file"):
+                transport.import_from_chrome()
+                return success({"source": "chrome-profile", "cookie_names": transport.cookie_names(), "file": str(transport.jar_file())})
+            try:
+                cookies = json.loads(sys.stdin.read() if values["cookie-file"] == "-" else Path(values["cookie-file"]).read_text())
+            except (OSError, ValueError):
+                raise usage("The cookie file is not readable JSON.") from None
+            return success({"cookies": transport.import_cookies(cookies), "file": str(transport.jar_file())})
+        if rest:
+            raise usage(f"auth {operation} takes no arguments.")
+        if operation == "logout":
+            transport.jar_file().unlink(missing_ok=True)
+            return success({"file": str(transport.jar_file()), "present": False})
+        names = transport.cookie_names()
+        return success({"file": str(transport.jar_file()), "present": bool(names), "cookie_names": names, "transport": "http"})
+    if command == "selftest":
+        if any(x in HELP_FLAGS for x in args):
+            return print("Usage: tecnoempleo selftest [--live]\n\nOffline replay of task fixtures. --live runs safe task reads, paced, without re-login. Add --json for the result envelope.")
+        if any(x != "--live" for x in args):
+            raise usage("selftest takes only --live.")
+        result = selftest.run_selftest([name for name in TASK_HELP if NATIVE[name]["classification"] == "read"], NATIVE, live, Path(__file__).resolve())
+        if "--json" in sys.argv:
+            if result["failures"]:
+                error = CliError(4, "Selftest failed. See error.details.")
+                error.details = result
+                raise error
+            return success(result)
+        print("\n".join(f"{row['command']:<28}{row['status']:<6}{row['reason']}" for row in result["rows"]))
+        return 4 if result["failures"] else 0
+    if command == "drift":
+        if any(x in HELP_FLAGS for x in args):
+            return print("Usage: tecnoempleo drift [--live]\n\nOffline: fixtures and handlers of fixtures/manifest.json. --live: re-fetch the pinned public assets and check their literals.")
+        if any(x != "--live" for x in args):
+            raise usage("drift takes only --live.")
+        return success(drift(live))
+    if command not in NATIVE:
+        raise usage("Unknown command. Use --help.")
+    if any(x in HELP_FLAGS for x in args):
+        return print(help_text(command))
+    entry = NATIVE[command]
+    spec = NATIVE_SPECS[entry["handler"]][1] if entry["handler"] in NATIVE_SPECS else OPTIONS.get(entry["handler"], {})
+    try:
+        values, positionals = parse_args(args, spec)
+    except ValueError:
+        raise usage("Invalid command arguments. Use command --help.") from None
+    required = entry["handler"] in ("offer", "apply", "application", "technology", "company", "help-search", "registration-preview", "registration-view", "offer-preview")
+    if len(positionals) > int(required or entry["handler"] == "search") or required and len(positionals) != 1:
+        raise usage("Incorrect number of arguments.")
+    try:
+        data = native_endpoint(entry, positionals, values)
+    except CliError as error:
+        if error.response_field:
+            raise drift_error(command, error.response_field) from None
+        raise
+    warnings = []
+    if entry["classification"] == "read":
+        field = response_drift(command, data, lambda f: warnings.append({"code": "drift", "command": command, "field": f}))
+        if field:
+            raise drift_error(command, field)
+    success(data, warnings)
 
-async function hydrateEditors(page, read, overrides = {}) {
-  const unresolved = new Set();
-  const supported = new Set(['get_pais_list', 'get_provincia_list', 'get_permisos_trabajo_list', 'get_titulacion_list']);
-  for (const form of page.forms) {
-    const targets = new Map();
-    const catalogs = form.fields.filter(field => field.catalog)
-      .sort((a, b) => Number(Boolean(b.catalog.self)) - Number(Boolean(a.catalog.self)));
-    // The portal's AJAX select script keeps one parameter object across the form.
-    const params = new URLSearchParams({ ajax: 'true' });
-    for (const field of catalogs) {
-      for (const [name, value] of field.catalog.params) params.set(name, value);
-      if (!supported.has(params.get('action'))) continue;
-      const dependent = targets.get('#' + field.controlId);
-      if (dependent !== undefined) {
-        if (!dependent || dependent === '0') {
-          form.fields = form.fields.filter(item => item !== field);
-          continue;
-        }
-        params.set('value', dependent);
-      }
-      let options;
-      try {
-        options = (await read('/_ajax/select_ajax.php?' + params)).catalogOptions;
-        if (!Array.isArray(options)) throw unavailable('The CV editor returned an invalid option list.');
-      } catch (error) {
-        if (error.responseField || ![1, 4].includes(error.code)) throw error;
-        unresolved.add(field.name);
-        continue;
-      }
-      if (!options.length) {
-        form.fields = form.fields.filter(item => item !== field);
-        continue;
-      }
-      if (field.type !== 'select-multiple' && !options.some(option => option.selected)) options[0].selected = true;
-      field.options = options;
-      field.value = options.find(option => option.selected)?.value ?? '';
-      if (field.catalog.target) {
-        const selection = Object.hasOwn(overrides, field.name) ? [overrides[field.name]].flat()[0] : field.value;
-        if (selection !== undefined) targets.set(field.catalog.target, selection);
-      }
-    }
-  }
-  page.unresolvedCatalogs = [...unresolved];
-}
 
-async function savedApplicationForm(file, reference) {
-  let form;
-  try {
-    form = JSON.parse(await readFile(file, 'utf8'));
-  } catch {
-    throw usage('Cannot read the saved application form JSON.');
-  }
-  if (!form || !Array.isArray(form.fields) || form.fields.some(field =>
-      !field || typeof field.name !== 'string' || typeof field.type !== 'string' ||
-      field.options && (!Array.isArray(field.options) || field.options.some(option => !option || typeof option.value !== 'string')))) {
-    throw usage('The saved form must have native fields and option values.');
-  }
-  if (!applicationFormMatches(form, reference)) throw usage('The saved form must be the native application POST for this offer.');
-  return form;
-}
+def main():
+    getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")
+    try:
+        return run([a for a in sys.argv[1:] if a not in ("--json", "--soft-drift")]) or 0
+    except Exception as error:
+        known = isinstance(error, CliError)
+        code = error.code if known else 1
+        name, retryable, next_step = EXITS.get(code, EXITS[1])
+        if not known:
+            traceback.print_exc()
+        outcome = "write_unverified" if known and error.write_unknown else "drift" if known and error.drift else name
+        emit({"schema_version": 2, "ok": False, "outcome": outcome, "exit_code": code, "data": None, "error": {
+            "code": outcome, "message": error.args[0] if known else "Local Tecnoempleo CLI failure.", "retryable": retryable and not (known and error.write_unknown),
+            "write_happened": None if known and error.write_unknown else False,
+            "next_step": "Check mis-candidaturas before any retry; never resend automatically." if known and error.write_unknown else (error.next_step if known and error.next_step else next_step),
+            "http": error.http if known else None, **({"details": error.details} if known and error.details is not None else {})}})
+        return code
 
-function applicationFormMatches(form, reference) {
-  if (form.method !== 'POST' || !form.action) return false;
-  const action = url(form.action);
-  const references = [...action.searchParams.getAll('refer'), ...form.fields
-    .filter(field => field.type === 'hidden' && ['refer', 'referencia'].includes(field.name)).map(field => field.value)];
-  return action.pathname === '/enviar.php' && references.length > 0 &&
-    references.every(observed => observed === reference) &&
-    form.fields.some(field => field.type === 'submit' && field.name === 'enviar');
-}
 
-async function applicationPlan(offer, flags) {
-  const path = offerRoute(offer);
-  const reference = path.match(/rf-([a-z\d]+)/i)[1];
-  const form = await savedApplicationForm(flags['form-file'], reference);
-  const fields = await fieldsFromFile(flags.fields);
-  // «Preguntas valorativas (Obligatorio)» sit on this form (TE-12). Their names are unconfirmed, so any visible
-  // control outside the 25/11 letter/CV controls counts as a question and must be answered.
-  const known = ['idversion_curri_enviar', 'idversion_curri', 'select_cartas', 'comentarios', 'check_plant', 'plantilla_titulo'];
-  const questionFields = form.fields.filter(field => field.name && !['hidden', 'submit', 'button', 'reset'].includes(field.type) &&
-    (/^respuestas/i.test(field.name) || !known.includes(field.name)));
-  const questions = [...new Set(questionFields.map(field => field.name))];
-  const explicit = await fieldsFromFile(flags['answers-file']);
-  if (Object.keys(explicit).some(name => !questions.includes(name))) throw usage('An answer refers to an unknown question.');
-  const missing = questions.filter(name => {
-    const value = explicit[name] ?? (!flags.send && !flags['answers-file'] ? fields[name] : undefined);
-    return value === undefined || [value].flat().length === 0 || [value].flat().some(answer => !answer.trim());
-  });
-  if (missing.length) return { offer: origin + path, reference, status: 'skipped', reason: 'missing_answers', questions: missing,
-    question_fields: questionFields.filter(field => missing.includes(field.name))
-      .map(({ name, type, value, label, required, options }) => ({ name, type, label, required, options, ...(type === 'radio' && { value }) })) };
-  Object.assign(fields, explicit);
-  if (flags.cv) {
-    const cv = digits(flags.cv, 'CV version');
-    const field = form.fields.find(item => ['idversion_curri', 'idversion_curri_enviar'].includes(item.name));
-    if (!field || field.type === 'hidden' && field.value !== cv) throw unavailable('The saved form does not expose that CV version.');
-    if (field.type !== 'hidden') fields[field.name] = cv;
-  }
-  const request = nativeRequest(form, fields, 'enviar', {
-    validateRequired: true, redactHidden: !flags.send, maskCredentials: !flags.send,
-  });
-  // The current final form (25/11) is multipart; the preview lists its parts in order, the browser adds the boundary.
-  if (request.method !== 'POST' || request.path.split('?')[0] !== '/enviar.php' ||
-      !['application/x-www-form-urlencoded', 'multipart/form-data'].includes(request.encoding)) {
-    throw unavailable('Unexpected application destination, method or encoding.');
-  }
-  const destination = url(request.path);
-  const requestReferences = [...destination.searchParams.getAll('refer'), ...request.fields
-    .filter(([name]) => ['refer', 'referencia'].includes(name)).map(([, value]) => value)];
-  if (!requestReferences.length || requestReferences.some(value => value !== reference)) {
-    throw usage('The final POST does not match the offer reference.');
-  }
-  return { offer: origin + path, reference, status: 'ready', request, form_fields: formFields(form) };
-}
-
-async function sendPlan(read, send, plan) {
-  const contains = page => page.links.some(link => {
-    const target = new URL(link.path, origin);
-    return target.pathname === professionals + 'leeroff5.php' && target.searchParams.get('refer') === plan.reference ||
-      target.pathname === routes.application && target.searchParams.get('referencia') === plan.reference;
-  });
-  const { offer, reference } = plan;
-  const listing = () => read(routes.applications, { account: true });
-  if (contains(await listing())) return { offer, reference, status: 'skipped', reason: 'already_applied' };
-  const page = await read(offerRoute(offer), { account: true });
-  const open = page.forms.some(form => form.method === 'GET' && form.action === '/validacion_enviar.php' &&
-    form.fields.some(field => field.name === 'refer' && field.value === reference));
-  if (!open) return { offer, reference, status: 'skipped', reason: 'offer_unavailable' };
-  const unconfirmed = http => Object.assign(new CliError(4, 'Application outcome unconfirmed. Check the candidate list before retrying.', http), { writeUnknown: true });
-  try {
-    await send(plan.request.path, plan.request.body ?? plan.request.fields);
-  } catch (error) {
-    // 403/429/challenge, a 4xx or a refused route answered without taking the POST; the rest may have landed.
-    if (!error.writeUnknown) throw error;
-    throw unconfirmed(error.http);
-  }
-  try {
-    if (contains(await listing())) return { offer, reference, status: 'sent', verified: true };
-  } catch (error) {
-    throw unconfirmed(error.http);
-  }
-  throw unconfirmed(null);
-}
-
-async function perform(command, args, flags) {
-  if (command === 'apply' && flags['dry-run'] && flags.send) {
-    throw usage('Choose --dry-run or --send.');
-  }
-  const fields = await fieldsFromFile(flags.fields);
-  const filters = fieldsFromArgs(flags.filter);
-  const limit = Number(digits(flags.limit ?? '25', 'Limit'));
-  const number = Number(digits(flags.page ?? '1', 'Page'));
-  let path;
-  if (['offer', 'apply', 'registration-preview'].includes(command)) path = offerRoute(args[0]);
-  if (command === 'application') {
-    if (!/^[a-z0-9]{20}$/i.test(args[0])) throw usage('Use a reference from applications.');
-    path = routes.application + '?referencia=' + args[0];
-  }
-  if (flags.editor) path = editorRoute(flags.editor);
-  if (['screening', 'screening-read'].includes(command)) {
-    if (!flags['url-file']) throw usage('Supply a file containing the screening URL.');
-    let value;
-    try { value = (await readFile(flags['url-file'], 'utf8')).trim(); } catch { throw usage('Cannot read the screening URL file.'); }
-    const parsed = url(value);
-    if (parsed.pathname !== routes.screening || !parsed.search) throw usage('Expected a Tecnoempleo screening link.');
-    if (!parsed.searchParams.get('TK')) throw usage('The screening link lacks its native token.');
-    path = checkedParams(parsed, ['TK', 'refer', 'utm_source', 'utm_medium', 'utm_content']);
-  }
-  if (flags.cv) digits(flags.cv, 'CV version');
-  if (command === 'apply' && flags['form-file']) {
-    const plan = await applicationPlan(args[0], flags);
-    if (plan.status === 'skipped') return { ...plan, transmitted: false };
-    if (flags.send) return browserSession((read, send) => sendPlan(read, send, plan));
-    return { dry_run: true, transmitted: false, source: 'saved_native_form', request: plan.request, form_fields: plan.form_fields };
-  }
-  if (command === 'apply') {
-    throw usage('This application action requires --form-file. No registration GET is performed.');
-  }
-
-  if (!flags['live-form'] && command === 'registration-preview') {
-    return { dry_run: true, transmitted: false, source: 'route_template', offer: origin + path,
-      registration_blocked: true, first_step: { method: 'GET', path: '/validacion_enviar.php',
-        query: [['refer', path.match(/rf-([a-z\d]+)/i)[1]], ['TK', '<redacted>']] }, final_request: null };
-  }
-  if (command === 'screening' && flags['form-file']) {
-    if (flags['live-form']) throw usage('Choose --form-file or --live-form.');
-    let form;
-    try { form = JSON.parse(await readFile(flags['form-file'], 'utf8')); }
-    catch { throw usage('Cannot read the saved native form.'); }
-    if (!form || !Array.isArray(form.fields) || form.method !== 'POST' || url(form.action).pathname !== routes.screening) {
-      throw usage('Expected a saved native questionnaire POST form.');
-    }
-    const request = nativeRequest(form, fields, flags.submit, { validateRequired: true, redactHidden: true });
-    if (request.method !== 'POST' || url(request.path).pathname !== routes.screening) throw unavailable('Unexpected native form destination.');
-    return { dry_run: true, transmitted: false, source: 'saved_form', request, form_fields: formFields(form) };
-  }
-  if (!flags['live-form'] && command === 'screening') {
-    return templatePreview('POST', routes.screening, 'Supply --form-file with a saved form or use --live-form to inspect the questions.');
-  }
-
-  return browserSession(async read => {
-    switch (command) {
-      case 'offer': {
-        const page = await read(path);
-        const company = page.links.find(link => companyPath.test(link.path));
-        return { ...safePage(page, path), ...(company && { company_url: origin + company.path }), reference: path.match(/rf-([a-z\d]+)/i)[1], ...offerTraits(page.text),
-          forms: page.forms.filter(form => form.method === 'POST').map(form => ({ id: form.id, fields: formFields(form) })) };
-      }
-      case 'registration-preview': {
-        const page = await read(path, { account: true });
-        const opening = page.forms.find(form => form.method === 'GET' && form.action === '/validacion_enviar.php' &&
-          form.fields.some(field => field.name === 'refer') && form.fields.some(field => field.name === 'TK'));
-        if (!opening) throw unavailable('The offer page does not expose a registration control.');
-        const step = nativeRequest(opening, {}, undefined, { redactHidden: true });
-        return { dry_run: true, transmitted: false, source: 'live_offer', offer: origin + path, ...offerTraits(page.text),
-          registration_blocked: true, first_step: { method: step.method, path: step.path, query: step.fields },
-          final_request: null };
-      }
-      case 'applications': {
-        if (Object.keys(filters).some(key => !applicationKeys.includes(key) || key === 'pagina')) throw usage('Use native application list filters and --page.');
-        const query = new URLSearchParams();
-        if (flags.page) query.set('pagina', flags.page);
-        for (const [key, values] of Object.entries(filters)) {
-          if (values.length !== 1) throw usage('Application filters take one value per name.');
-          query.set(key, values[0]);
-        }
-        return applicationResults(await read(routes.applications + (query.size ? '?' + query : ''), { account: true }), number, limit);
-      }
-      case 'application':
-      case 'screening-read':
-      case 'inbox': {
-        const target = path || routes.inbox;
-        const page = await read(target, { account: command !== 'screening-read' });
-        return command === 'inbox' ? { ...safePage(page, target), ...inboxItems(page) } : safePage(page, target);
-      }
-      case 'profile': {
-        const target = path || routes.profile + '?idversion_curri=' + cvVersion(flags);
-        const page = await read(target, { account: !flags.editor, signature: p => p.forms.some(f => f.fields.some(x => x.name === 'idversion_curri')) });
-        if (flags.editor && (!page.forms.length || page.login)) throw unavailable('The CV editor form is unavailable.');
-        if (flags.editor) await hydrateEditors(page, read);
-        return { ...safePage(page, target), editors: editorLinks(page), unresolved_catalogs: page.unresolvedCatalogs || [], forms: page.forms.map(form => ({
-          id: form.id,
-          fields: formFields(form).map(field => ({ ...field, ...(field.type === 'hidden' ? {} : {
-            value: form.fields.find(f => f.name === field.name && f.type === field.type)?.value,
-          }) })),
-        })) };
-      }
-      case 'filters': {
-        return searchFilters(await read(routes.filters));
-      }
-      case 'search': {
-        path = routes.search + searchQuery(args[0], filters, flags.page);
-        const page = await read(path, { allowRedirect: true });
-        if (page.redirected) {
-          return { items: [], items_on_page: 0, total: 0, next_url: null, redirected: true,
-            note: 'No results: the site redirects an empty search to a different suggested keyword.' };
-        }
-        if (!page.cards.length && offerLinks(page).length) throw driftError('buscar-ofertas', 'page.cards');
-        // Cards carry company, date, place and mode; province searches also list 100% remote offers (TE-6).
-        const items = page.cards.map(({ path: offer, ...card }) => ({ ...card, url: offer && origin + offer,
-          remote: /remoto/i.test(card.location || '') }));
-        const total = Number(page.headings.map(text => text.match(/^(\d+)\s+Ofertas/i)).find(Boolean)?.[1] ?? NaN);
-        return { items: items.slice(0, limit), items_on_page: items.length, total: Number.isNaN(total) ? null : total,
-          next_url: nextPage(page, u => u.pathname === routes.search, 'pagina', number), ...safePage(page, path) };
-      }
-      default: {
-        const page = await read(path, { account: command !== 'screening' && command !== 'profile-update' });
-        if (command === 'profile-update') await hydrateEditors(page, read, fields);
-        const submit = flags.submit;
-        const forms = page.forms.filter(form => form.method === 'POST' && form.action &&
-          (!submit || form.fields.some(field => field.type === 'submit' && field.name === submit)));
-        const form = chooseForm(forms);
-        const request = nativeRequest(form, fields, submit, { validateRequired: true, redactHidden: true });
-        const expected = path.split('?')[0];
-        if (request.method !== 'POST' || request.path.split('?')[0] !== expected) throw unavailable('Unexpected form destination or method.');
-        return { dry_run: true, transmitted: false, request, form_fields: formFields(form) };
-      }
-    }
-  }, { publicRead: ['offer', 'filters', 'search'].includes(command) });
-}
-
-function nativePath(route, allowed, params) {
-  const target = url(route);
-  for (const [name, values] of Object.entries(fieldsFromArgs(params))) {
-    if (!allowed?.includes(name) || target.searchParams.has(name)) throw usage('This action does not accept that parameter.');
-    for (const value of values) target.searchParams.append(name, value);
-  }
-  return target.pathname + target.search;
-}
-
-function templatePreview(method, path, nextStep) {
-  return { dry_run: true, transmitted: false, source: 'route_template', request: null, method, path, next_step: nextStep };
-}
-
-async function nativeEndpoint(entry, args, flags) {
-  const [method, route] = entry.route.split(' ');
-  switch (entry.handler) {
-    case 'blocked':
-      return { method, path: nativePath(route, entry.query_keys, flags.param), dry_run: true, transmitted: false };
-    case 'registration-preview':
-      return perform(entry.handler, args, flags);
-    case 'registration-view':
-      // A GET here can register an application like its POST sibling (README): always blocked, never fetched.
-      return { method, path: nativePath(route, entry.query_keys, flags.param), dry_run: true, transmitted: false };
-    case 'editor':
-    case 'editor-preview': {
-      if (flags.url && flags.cv) throw usage('Choose --url or --cv.');
-      const editorPath = flags.url ? editorRoute(flags.url) : route + '?idversion_curri=' + digits(cvVersion(flags), 'CV version');
-      if (editorPath.split('?')[0] !== route) throw usage('The editor URL belongs to a different action.');
-      if (entry.handler === 'editor-preview' && !flags['live-form']) {
-        await fieldsFromFile(flags.fields);
-        return templatePreview(method, route, 'Use --live-form to inspect the current CV editor and validate changes.');
-      }
-      const handler = entry.handler === 'editor' ? 'profile' : 'profile-update';
-      return perform(handler, [], { ...flags, editor: editorPath });
-    }
-    case 'catalog': {
-      const path = editorRoute(flags.editor);
-      return browserSession(async read => {
-        const page = await read(path);
-        const fields = page.forms.flatMap(form => form.fields.filter(field => field.catalog).map(field => ({
-          name: field.name, action: new URLSearchParams(field.catalog.params).get('action'),
-        })));
-        if (flags.action && !fields.some(field => field.action === flags.action)) throw unavailable('This editor does not expose the requested catalog.');
-        await hydrateEditors(page, read);
-        return { path: route, unresolved_catalogs: page.unresolvedCatalogs,
-          catalogs: fields.filter(field => !flags.action || field.action === flags.action).map(field => ({
-            ...field, options: page.forms.flatMap(form => form.fields.filter(item => item.name === field.name)).at(0)?.options || [],
-          })) };
-      });
-    }
-    case 'read': {
-      const path = nativePath(route, entry.query_keys, flags.param);
-      const account = route.startsWith(professionals);
-      return browserSession(async read => {
-        const page = await read(path, { account });
-        return { ...safePage(page, path), forms: page.forms.filter(form => form.method === 'POST' && form.action).map(form => ({
-          path: new URL(form.action, origin).pathname, fields: formFields(form),
-        })) };
-      }, { publicRead: !account });
-    }
-    case 'help-search': {
-      if (!args[0].trim()) throw usage('Enter a help search keyword.');
-      return browserSession(async (read, send, searchHelp) => {
-        const page = await read('/ayuda.php');
-        const form = chooseForm(page.forms.filter(item => item.method === 'POST' && item.action === '/ayuda.php' &&
-          item.fields.some(field => field.name === 'pclave') && item.fields.some(field => field.name === 'buscar')));
-        const request = nativeRequest(form, { pclave: args[0] }, 'buscar');
-        const response = await searchHelp(request.body);
-        if (response.redirected) throw unavailable('The help search redirected instead of returning results.');
-        return safePage(response, route);
-      });
-    }
-    case 'company': {
-      const target = url(args[0]);
-      if (target.search || !companyPath.test(target.pathname)) throw usage('Use a company URL ending in /re-ID.');
-      return browserSession(async read => safePage(await read(target.pathname), target.pathname), { publicRead: true });
-    }
-    case 'technology': {
-      const technology = args[0].trim().toLowerCase().replace(/\s+/g, '-');
-      if (!technology || ['.', '..'].includes(technology) || /[/?\\]/.test(technology)) throw usage('Use a native technology slug.');
-      const path = '/ofertas-trabajo/' + encodeURIComponent(technology);
-      return browserSession(async read => {
-        const page = await read(path);
-        return { ...safePage(page, path), items: offerLinks(page),
-          next_url: nextPage(page, u => u.pathname === routes.search, 'pagina', 1) };
-      }, { publicRead: true });
-    }
-    case 'offer-preview':
-    case 'preview': {
-      const offer = entry.handler === 'offer-preview' ? offerRoute(args[0]) : null;
-      const expected = route.startsWith('/{offer}/') ? offer : route;
-      const fields = await fieldsFromFile(flags.fields);
-      const preview = forms => {
-        const eligible = forms.filter(form => form.method === 'POST' && form.action && url(form.action).pathname === expected &&
-          (!flags.control || form.fields.some(field => field.name === flags.control)));
-        const form = chooseForm(eligible);
-        const submit = form.fields.some(field => field.name === flags.control && field.type === 'submit') ? flags.control : undefined;
-        const request = nativeRequest(form, fields, submit, { redactHidden: true });
-        if (request.method !== 'POST' || request.path.split('?')[0] !== expected) throw unavailable('Unexpected native form destination.');
-        return { dry_run: true, transmitted: false, request, form_fields: formFields(form) };
-      };
-      if (flags['form-file'] && flags['live-form']) throw usage('Choose --form-file or --live-form.');
-      if (flags['form-file']) {
-        let form;
-        try { form = JSON.parse(await readFile(flags['form-file'], 'utf8')); }
-        catch { throw usage('Cannot read the saved native form.'); }
-        if (!form || !Array.isArray(form.fields)) throw usage('Expected a saved native form.');
-        return { ...preview([form]), source: 'saved_form' };
-      }
-      const sample = entry.sample && JSON.parse(await readFile(new URL('./fixtures/' + entry.sample, import.meta.url), 'utf8'));
-      const sampleForms = (sample?.requests || sample?.forms || []).filter(form => form.method && form.fields?.some(field => field?.name ?? field));
-      if (!flags['live-form']) {
-        const candidates = sampleForms.filter(form => !flags.control || form.fields.some(field => (field.name ?? field) === flags.control));
-        if (flags.control && sampleForms.length && !candidates.length) throw usage('The shipped sample has no such form control.');
-        if (candidates.length !== 1) {
-          return templatePreview(method, expected, 'Supply --form-file, use --control to choose a sample, or use --live-form to inspect the current form.');
-        }
-        return { ...preview(candidates.map(form => ({ method: form.method, encoding: 'application/x-www-form-urlencoded',
-          action: (form.path || form.action).includes('{') ? expected : form.path || form.action,
-          fields: form.fields.map(field => typeof field === 'string' ? { name: field, type: 'text' } : field)
-            .filter(field => field.name).map(field => ({ value: '', ...field })) }))), source: 'shipped_sample' };
-      }
-      if (!offer && !entry.form_source && !inventory.routes.some(row => row.route === 'GET ' + route && row.handler !== 'blocked')) {
-        throw unavailable('Provide --form-file with an already captured native form.');
-      }
-      const path = offer || entry.form_source || route + (route === routes.profile ? '?idversion_curri=' + cvVersion(flags) : '');
-      return browserSession(async read => ({ ...preview((await read(path, { account: path.startsWith(professionals) })).forms), source: 'live_form' }));
-    }
-    default:
-      return perform(entry.handler, args, flags);
-  }
-}
-
-// The family exit table (README); names and next steps only describe it.
-function driftError(command, field) {
-  return Object.assign(new CliError(4, 'Response drift in ' + command + ': ' + field, null,
-    'Run `tecnoempleo drift` to check local fixtures. Inspect the website and update the parser and fixtures if the field has changed.'),
-  { drift: true, details: { command, field } });
-}
-
-const exits = {
-  1: ['failed', false, 'Local CLI failure. If it repeats, check the site for changes.'],
-  2: ['usage', false, 'Fix the arguments; see tecnoempleo COMMAND --help.'],
-  3: ['session', true, 'Open Tecnoempleo once in the owner Chrome (signed in), then retry.'],
-  4: ['unavailable', false, 'Tecnoempleo failed, rejected the request or the resource is unavailable. Read the message; do not retry blindly.'],
-  5: ['blocked', false, 'Stop. Wait out the challenge, rate limit, cooldown or the other running command before any retry.'],
-};
-
-async function doctor(live) {
-  const exists = path => access(path).then(() => true, () => false);
-  const pause = Number(await readFile(runtime + '.backoff', 'utf8').catch(() => 0));
-  const data = {
-    node: process.version,
-    cli: { routes: inventory.routes.length, endpoints_doc: 'docs/endpoints.md', manifest: 'fixtures/manifest.json' },
-    config: { file: configFile, exists: await exists(configFile), TECNOEMPLEO_CV_ID: Boolean(setting('TECNOEMPLEO_CV_ID')) },
-    secrets: { names: [], note: 'No password is read or stored. Every request is plain HTTP with the session cookies copied from the owner Chrome profile files (TECNOEMPLEO_CHROME_PROFILE), kept in a 0600 file (auth status). The login and sign-up pages of Tecnoempleo sit behind a Cloudflare managed challenge no HTTP client passes.' },
-    auth_source: 'chrome-profile',
-    chrome_profile: { setting: 'TECNOEMPLEO_CHROME_PROFILE', exists: await exists(chromeProfile()) },
-    state: {
-      runtime_prefix: runtime,
-      lock_file_present: await exists(runtime + '.lock'),
-      cooldown_seconds_left: Math.max(0, Math.ceil((pause - Date.now()) / 1000)),
-    },
-    exit_codes: Object.fromEntries([[0, { outcome: 'ok', meaning: 'Success or preview.' }],
-      ...Object.entries(exits).map(([code, [outcome, , meaning]]) => [code, { outcome, meaning }])]),
-    live: null,
-  };
-  if (!live) return data;
-  // One GET of the account page; a dead session is re-read from the owner Chrome's files and the page is read once more.
-  const account = professionals + 'candidat.php';
-  data.live = await browserSession(async read => {
-    const page = await read(account, { account: true });
-    return { path: account, http: page.status, authenticated: Boolean(page.authenticated) };
-  });
-  return data;
-}
-
-// Offline: every catalogued fixture exists and every handler is implemented. --live: the pinned public assets
-// still carry the literals the CLI depends on (anonymous GETs, one at a time).
-async function drift(live) {
-  const exists = path => access(new URL('./fixtures/' + path, import.meta.url)).then(() => true, () => false);
-  const problems = [];
-  for (const row of inventory.routes) {
-    for (const file of [row.sample, row.output].filter(Boolean)) if (!await exists(file)) problems.push({ missing_fixture: file });
-    if (!nativeSpecs[row.handler] && !commands[row.handler]) problems.push({ unknown_handler: row.handler, command: row.command });
-    if (row.classification === 'read' && row.output && await exists(row.output)) {
-      const sample = JSON.parse(await readFile(new URL('./fixtures/' + row.output, import.meta.url), 'utf8'));
-      const field = sample.ok && responseDrift(row.command, sample.data);
-      if (field) problems.push({ command: row.command, field });
-    }
-  }
-  const bundles = [];
-  const backoff = runtime + '.backoff';
-  if (live && Number(await readFile(backoff, 'utf8').catch(() => 0)) > Date.now()) throw new CliError(5, 'Tecnoempleo cooldown is active.');
-  for (const bundle of live ? inventory.bundles : []) {
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    let response;
-    try { response = await fetch(bundle.url, { redirect: 'manual', signal: AbortSignal.timeout(20000) }); }
-    catch { throw new CliError(4, 'A pinned Tecnoempleo asset could not be fetched.'); }
-    if ([403, 429].includes(response.status) || response.headers.get('cf-mitigated') === 'challenge') {
-      const retryAfter = response.headers.get('retry-after');
-      const until = retryAfter && Number.isNaN(Number(retryAfter)) ? Date.parse(retryAfter) : Date.now() + Number(retryAfter) * 1000;
-      await writeFile(backoff, String(Math.max(Date.now() + 60000, until || 0)), { mode: 0o600 });
-      throw new CliError(5, 'Tecnoempleo refused the anonymous asset request. Stopped; cooldown saved.', response.status);
-    }
-    const body = Buffer.from(await response.arrayBuffer());
-    const text = body.toString('utf8');
-    const result = { url: bundle.url, http: response.status,
-      same_bytes: bundle.sha256 ? createHash('sha256').update(body).digest('hex') === bundle.sha256 : null,
-      missing_literals: response.status === 200 ? bundle.literals.filter(literal => !text.includes(literal)) : bundle.literals };
-    bundles.push(result);
-    if (result.http !== 200 || result.same_bytes === false || result.missing_literals.length) problems.push(result);
-  }
-  const data = { routes: inventory.routes.length, bundles: live ? bundles : null, drift: problems };
-  if (problems.length) throw Object.assign(new CliError(1, 'Drift detected: see error.details.'), { details: data });
-  return data;
-}
-
-async function main() {
-  const argv = process.argv.slice(2).filter(value => !['--json', '--soft-drift'].includes(value));
-  if (argv[0] === 'api') {
-    argv.shift();
-    if (!argv.length || ['--help', '-h'].includes(argv[0])) return apiHelp();
-  }
-  const [command, ...args] = argv;
-  if (!command || ['--help', '-h'].includes(command)) return help();
-  if (command === 'doctor') {
-    if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo doctor [--live]\n\nOffline self-check. JSON output by default. No network.\n  --live  Also read the account page once over HTTP (one GET; never signs in or retries).');
-    if (args.some(x => x !== '--live')) throw usage('doctor takes only --live.');
-    return success(await doctor(args.includes('--live')));
-  }
-  if (command === 'auth') {
-    const [operation, ...rest] = args;
-    if (!['login', 'status', 'logout'].includes(operation)) throw usage('Usage: tecnoempleo auth login [--cookie-file FILE|-] | status | logout');
-    if (operation === 'login') {
-      let values;
-      try { values = parseArgs({ args: rest, options: { 'cookie-file': string } }).values; } catch { throw usage('auth login takes --cookie-file FILE|-.'); }
-      if (!values['cookie-file']) { await importFromChrome(); return success({ source: 'chrome-profile', cookie_names: await cookieNames(), file: jarFile() }); }
-      let cookies;
-      try { cookies = JSON.parse(await (values['cookie-file'] === '-' ? new Response(process.stdin).text() : readFile(values['cookie-file'], 'utf8'))); } catch { throw usage('The cookie file is not readable JSON.'); }
-      return success({ cookies: await importCookies(cookies), file: jarFile() });
-    }
-    if (rest.length) throw usage('auth ' + operation + ' takes no arguments.');
-    if (operation === 'logout') { await dropCookies(); return success({ file: jarFile(), present: false }); }
-    const names = await cookieNames();
-    return success({ file: jarFile(), present: names.length > 0, cookie_names: names, transport: 'http' });
-  }
-  if (command === 'selftest') {
-    if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo selftest [--live]\n\nOffline replay of task fixtures. --live runs safe task reads, paced, without re-login. Add --json for the result envelope.');
-    if (args.some(x => x !== '--live')) throw usage('selftest takes only --live.');
-    const result = await runSelftest(Object.keys(taskHelp).filter(name => nativeCommands[name].classification === 'read'),
-      nativeCommands, args.includes('--live'));
-    if (process.argv.includes('--json')) {
-      if (result.failures) throw Object.assign(new CliError(4, 'Selftest failed. See error.details.'), { details: result });
-      return success(result);
-    }
-    console.table(result.rows);
-    process.exitCode = result.failures ? 4 : 0;
-    return;
-  }
-  if (command === 'drift') {
-    if (args.some(x => ['--help', '-h'].includes(x))) return console.log('Usage: tecnoempleo drift [--live]\n\nOffline: fixtures and handlers of fixtures/manifest.json. --live: re-fetch the pinned public assets and check their literals.');
-    if (args.some(x => x !== '--live')) throw usage('drift takes only --live.');
-    return success(await drift(args.includes('--live')));
-  }
-  if (!Object.hasOwn(nativeCommands, command)) throw usage('Unknown command. Use --help.');
-  if (args.some(x => ['--help', '-h'].includes(x))) return help(command);
-  const entry = nativeCommands[command];
-  let parsed;
-  try {
-    parsed = parseArgs({ args, options: nativeSpecs[entry.handler]?.[1] || options[entry.handler], allowPositionals: true });
-  } catch {
-    throw usage('Invalid command arguments. Use command --help.');
-  }
-  const required = ['offer', 'apply', 'application', 'technology', 'company', 'help-search', 'registration-preview', 'registration-view', 'offer-preview'].includes(entry.handler);
-  if (parsed.positionals.length > Number(required || entry.handler === 'search') ||
-      required && parsed.positionals.length !== 1) throw usage('Incorrect number of arguments.');
-  let data;
-  try {
-    data = await nativeEndpoint(entry, parsed.positionals, parsed.values);
-  } catch (error) {
-    if (error.responseField) throw driftError(command, error.responseField);
-    throw error;
-  }
-  const warnings = [];
-  if (entry.classification === 'read') {
-    const field = responseDrift(command, data, field => warnings.push({ code: 'drift', command, field }));
-    if (field) throw driftError(command, field);
-  }
-  success(data, warnings);
-}
-
-function success(data, warnings = []) {
-  print({ schema_version: 2, ok: true, outcome: data?.dry_run ? 'preview' : 'ok', exit_code: 0, data, error: null,
-    ...(warnings.length && { warnings }) });
-}
-
-main().catch(error => {
-  const known = error instanceof CliError;
-  const exit = process.exitCode = known ? error.code : 1;
-  const [name, retryable, nextStep] = exits[exit] ?? exits[1];
-  // write_happened: null when the application POST may have landed (sent, then no receipt), false otherwise.
-  const outcome = error.writeUnknown ? 'write_unverified' : error.drift ? 'drift' : name;
-  print({ schema_version: 2, ok: false, outcome, exit_code: exit, data: null, error: {
-    code: outcome,
-    message: known ? error.message : 'Local Tecnoempleo CLI failure.',
-    retryable: retryable && !error.writeUnknown,
-    write_happened: error.writeUnknown ? null : false,
-    next_step: error.writeUnknown ? 'Check mis-candidaturas before any retry; never resend automatically.' : error.nextStep ?? nextStep,
-    http: known ? error.http : null,
-    details: known ? error.details : undefined,
-  } });
-});
+if __name__ == "__main__":
+    sys.exit(main())

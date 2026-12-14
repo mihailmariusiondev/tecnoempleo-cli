@@ -1,5 +1,7 @@
-node_modules/
+__pycache__/
+.venv/
+dist/
+.pytest_cache/
 .env*
 *.har
 *.tgz
-__pycache__/

@@ -4,16 +4,18 @@ A command-line client for the candidate side of Tecnoempleo (Spanish IT job boar
 
 > Unofficial tool, not affiliated with or endorsed by Tecnoempleo. It drives the site's candidate pages through your own browser session; automated use may break the site's terms and get the account suspended. Use it on your own account at your own risk.
 
-Requires Node.js 22.13+ (`node:sqlite`), Linux with `flock`. Every request, reads and writes, is plain HTTP with the session cookies copied from the owner Chrome profile's files on disk (`TECNOEMPLEO_CHROME_PROFILE`, the cookies of its signed-in Tecnoempleo session including `cf_clearance`, and that Chrome's real User-Agent); no browser runs, ever, and no debugging port is used. Tecnoempleo's login and sign-up pages sit behind a Cloudflare managed challenge that no HTTP client passes, so the CLI never signs in: when the session is missing or rejected it re-reads the Chrome profile once, and when that holds no newer session it ends in exit 3 (open Tecnoempleo once in the owner Chrome).
+Requires Python 3.11.5+ and [uv](https://docs.astral.sh/uv/), Linux. Every request, reads and writes, is plain HTTP with the session cookies copied from the owner Chrome profile's files on disk (`TECNOEMPLEO_CHROME_PROFILE`, the cookies of its signed-in Tecnoempleo session including `cf_clearance`, and that Chrome's real User-Agent); no browser runs, ever, and no debugging port is used. Tecnoempleo's login and sign-up pages sit behind a Cloudflare managed challenge that no HTTP client passes, so the CLI never signs in: when the session is missing or rejected it re-reads the Chrome profile once, and when that holds no newer session it ends in exit 3 (open Tecnoempleo once in the owner Chrome).
 
 ## Install
 
-From a checkout with Node.js 22 or later:
+From a checkout with Python 3.11.5 or later:
 
 ```sh
 git clone https://github.com/mihailmariusiondev/tecnoempleo-cli.git && cd tecnoempleo-cli
-npm install -g .
+uv tool install .
 ```
+
+Or run the checkout's root file `./tecnoempleo`: its `uv run --script` header installs what it needs.
 
 ## Task commands
 
@@ -89,7 +91,7 @@ CV y cuenta:
 
 Setup:
   auth login [--cookie-file FILE|-] | status | logout
-      Import, check or drop the cookie file every request reads.
+      Copy the session from the owner Chrome profile (or import a cookie file), check or drop the cookie file every request reads. Every command does the Chrome copy by itself when the session is missing or rejected.
   doctor [--live]
       Check local CLI configuration without network. Use doctor --live to verify the session with one account read and no sign-in attempt.
   selftest [--live]
@@ -98,7 +100,7 @@ Setup:
       Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.
 
 Writes preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.
-A missing or rejected session is re-read once from the owner Chrome profile files; if that holds no newer one the read fails with exit 3 (open Tecnoempleo once in the owner Chrome).
+A missing or rejected session is re-read once from the owner Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the owner Chrome.
 Output is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.
 
 Advanced: `tecnoempleo api --help` lists the 78 endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.
@@ -162,11 +164,11 @@ tecnoempleo validar-inscripcion "$OFFER_URL" --dry-run
 tecnoempleo apply "$OFFER_URL" --form-file ./saved-native-form.json --answers-file ./answers.json --fields ./fields.json --dry-run
 ```
 
-`validar-inscripcion` shows a registration route template. Add `--live-form` to read the public offer and check its registration control. `--form-file` accepts a captured native POST form with `action`, `method`, `encoding` and `fields` (nothing captures a fresh one: the registration GET that would reveal it is itself blocked, see above). The current final form is `multipart/form-data` ([fixtures/enviar-form.json](fixtures/enviar-form.json)): the preview lists its parts in send order with `body: null`, and `--send` posts the same parts as `FormData` (the browser adds the boundary). Preserve native option values, checked state and submit controls. Keep form captures and questionnaire URLs private. `--answers-file` holds fixed answers by native question name. `--fields` holds other native field overrides.
+`validar-inscripcion` shows a registration route template. Add `--live-form` to read the public offer and check its registration control. `--form-file` accepts a captured native POST form with `action`, `method`, `encoding` and `fields` (nothing captures a fresh one: the registration GET that would reveal it is itself blocked, see above). The current final form is `multipart/form-data` ([fixtures/enviar-form.json](fixtures/enviar-form.json)): the preview lists its parts in send order with `body: null`, and `--send` posts the same parts as `multipart/form-data` (the client adds the boundary). Preserve native option values, checked state and submit controls. Keep form captures and questionnaire URLs private. `--answers-file` holds fixed answers by native question name. `--fields` holds other native field overrides.
 
 Use `apply --send` only after approval of the exact application and its answers. It performs one POST and checks the application list. An uncertain result stops without a resend. GET to either registration route is blocked because it can register an application directly. Use `responder-cuestionario --url-file FILE --form-file FILE` to build an offline questionnaire preview from a saved native form. Other observed write actions are preview-only. With or without `--dry-run`, previews send no portal requests by default. A shipped sample (`source: shipped_sample`) uses redacted or empty values. A route template (`source: route_template`) describes the action when the current form is needed. Use `--form-file FILE` where supported for a saved form, or `--live-form` to explicitly read the current form over HTTP. `--live-form` does not submit it. `COMMAND --help` lists the available options.
 
-`tecnoempleo doctor` is an offline self-check (versions, route count, runtime-file names, secret names, auth source, cooldown left, exit table). It makes no network call. `doctor --live` adds exactly one GET of the account page (`/profesionales/candidat.php`) over HTTP; it never signs in and never repeats the read, so an expired session is exit 3. `tecnoempleo drift` checks offline that every fixture and handler in `fixtures/manifest.json` exists; `drift --live` re-fetches the pinned public assets (`bundles` in the manifest: `core.min.js` by hash, the home page by the public routes it links) and reports a changed `core.min.js` hash, a non-200 answer or a missing literal as drift (exit 1); a 403/429/challenge saves the shared cooldown and exits 5. Every blocked path saves that cooldown, including a challenge seen in the response of `doctor --live` itself. `scripts/check` runs the offline checks (abbreviated flags rejected, the preview session guard, counts, fixtures); `scripts/coverage.py` regenerates the counts in [docs/endpoints.md](docs/endpoints.md). Option parsing is strict: unknown or abbreviated flags (`--sen`, `--conf`) are usage errors.
+`tecnoempleo doctor` is an offline self-check (versions, route count, runtime-file names, secret names, auth source, cooldown left, exit table). It makes no network call. `doctor --live` adds exactly one GET of the account page (`/profesionales/candidat.php`) over HTTP; it never signs in and never repeats the read, so an expired session is exit 3. `tecnoempleo drift` checks offline that every fixture and handler in `fixtures/manifest.json` exists; `drift --live` re-fetches the pinned public assets (`bundles` in the manifest: `core.min.js` by hash, the home page by the public routes it links) and reports a changed `core.min.js` hash, a non-200 answer or a missing literal as drift (exit 1); a 403/429/challenge saves the shared cooldown and exits 5. Every blocked path saves that cooldown, including a challenge seen in the response of `doctor --live` itself. `scripts/check` runs the offline checks (abbreviated flags rejected, the session guard, counts, fixtures); `scripts/coverage.py` regenerates the counts in [docs/endpoints.md](docs/endpoints.md). Option parsing is strict: unknown or abbreviated flags (`--sen`, `--conf`) are usage errors.
 
 ### Selftest and response drift
 
@@ -174,7 +176,7 @@ Use `apply --send` only after approval of the exact application and its answers.
 
 Each read checks the response shape against `fixtures/response-schema.json`. A missing, null or wrongly typed required field exits 4 with outcome `drift` and names the command and field. Missing, null, empty or wrongly typed optional fields keep exit 0 and add entries to the envelope's `warnings` array, each with `code`, `command` and `field`. The default already uses this behavior, and `--soft-drift` remains accepted for existing callers. Selftest drift rows show the command and field.
 
-Public job, offer and company reads skip the candidate session check. They never follow redirects. A recognized search suggestion returns an empty search result. A challenge or an opaque redirect Chrome cannot identify exits 5 and saves a cooldown. An identified unexpected redirect exits 4.
+Public job, offer and company reads skip the candidate session check. They never follow redirects. A recognized search suggestion returns an empty search result. A challenge or a redirect the client cannot identify exits 5 and saves a cooldown. An identified unexpected redirect exits 4.
 
 `tecnoempleo drift` replays the recorded read envelopes against those schemas across the task and advanced layers. To update the schema, run `python3 scripts/generate-response-schema.py PRIVATE_CAPTURE_DIRECTORY` and review the structure before replacing the fixture. Keep captures outside Git.
 
@@ -191,11 +193,11 @@ There is no `withdraw` command: no saved capture of the candidate site shows a w
 | 2 | `usage` | invalid input |
 | 3 | `session` | session unavailable (also: a preview met an expired session) |
 | 4 | `unavailable`, `write_unverified`, `drift` | Tecnoempleo failed (network, unexpected HTTP status, 503), rejected the request, the resource or contract is unavailable, the application POST is unverified, or a response field changed |
-| 5 | `blocked` | 403, 429, challenge, cooldown or lock timeout; 403/429/challenge save a cooldown honouring Retry-After (seconds or HTTP date, at least 60 s) |
+| 5 | `blocked` | 403, 429, challenge or a running cooldown; 403/429/challenge save a cooldown honouring Retry-After (seconds or HTTP date, at least 60 s; one hour when the site gave none) |
 
 ## Tests
 
-Run `npm test` for the offline suite. It blocks sockets and answers every page read from a recorder. Run `python3 scripts/command-inventory.py --check` to verify the generated help, or omit `--check` to regenerate it. CI checks the README and runs Gitleaks and TruffleHog on the committed tree.
+Run `uv sync --locked --python 3.12 && uv run --locked pytest` for the offline suite. It blocks sockets and answers every page read from a recorder. Run `uv run --locked python scripts/command-inventory.py --check` to verify the generated help, or omit `--check` to regenerate it. CI checks the README and runs Gitleaks and TruffleHog on the committed tree.
 
 ## Troubleshooting
 
