@@ -23,7 +23,7 @@ globalThis.fetch = async (input, init = {}) => {
   // TE_HTTP: JSON {path: {status, headers, body}}; answers the HTTP transport's page reads and logs the Cookie header it sent.
   if (process.env.TE_HTTP && url.startsWith('https://www.tecnoempleo.com/')) {
     const reply = JSON.parse(process.env.TE_HTTP)[new URL(url).pathname];
-    log({ http: new URL(url).pathname, cookie: init.headers?.Cookie, agent: init.headers?.['User-Agent'], redirect: init.redirect });
+    log({ http: new URL(url).pathname, method: init.method || 'GET', body: init.body ? String(init.body) : undefined, origin: init.headers?.Origin, cookie: init.headers?.Cookie, agent: init.headers?.['User-Agent'], redirect: init.redirect });
     if (!reply) throw new TypeError('network blocked by tests/guard.mjs');
     const headers = new Headers(reply.headers);
     for (const line of reply.setCookie || []) headers.append('set-cookie', line);

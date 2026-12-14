@@ -4,7 +4,7 @@ import { runSelftest } from './selftest.mjs';
 import { createHash } from 'node:crypto';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { browserSession, cdpPort, chromeCookies, CliError, configFile, cookieNames, dropCookies, httpMode, importCookies, jarFile, loadedApplicationForms, origin, runtime, session, setting } from './browser.mjs';
+import { browserSession, cdpPort, CliError, configFile, cookieNames, dropCookies, httpMode, importCookies, jarFile, loadedApplicationForms, origin, runtime, session, setting } from './browser.mjs';
 
 const inventory = JSON.parse(await readFile(new URL('./fixtures/manifest.json', import.meta.url), 'utf8'));
 const nativeCommands = Object.fromEntries(inventory.routes.map(entry => [entry.command, entry]));
@@ -140,7 +140,7 @@ const tasks = {
 };
 const taskHelp = Object.assign({}, ...Object.values(tasks));
 const setup = {
-  auth: ['login (--cookie-file FILE|- | --from-chrome) | status | logout', 'Import, check or drop the cookie file the HTTP transport reads (no Chrome needed afterwards).'],
+  auth: ['login --cookie-file FILE|- | status | logout', 'Import, check or drop the cookie file the HTTP transport reads (no Chrome needed afterwards).'],
   doctor: ['[--live]', 'Check local CLI configuration without network. Use doctor --live to verify the Chrome session with one account read and no login attempt.'],
   selftest: ['[--live]', 'Check recorded responses offline or run every safe read task live with discovered inputs.'],
   drift: ['[--live]', 'Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.'],
@@ -167,7 +167,7 @@ function help(command) {
     Object.entries(tasks).map(([group, names]) => group + ':\n' + Object.entries(names).map(([name, text]) => line(name, usageOf(name), text)).join('\n')).join('\n\n') +
     '\n\nSetup:\n' + Object.entries(setup).map(([name, [args, text]]) => line(name, args, text)).join('\n') +
     '\n\nWrites preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.' +
-    '\nA read whose session expired logs in once through Chrome autofill; --no-relogin (any position) makes it fail with exit 3 instead.' +
+    '\nA read whose session expired fails with exit 3: Tecnoempleo\'s login page is behind a Cloudflare managed challenge, so import fresh cookies with auth login --cookie-file.' +
     '\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.' +
     '\n\nAdvanced: `tecnoempleo api --help` lists the ' + endpointCommands().length + ' endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.');
 }
@@ -885,7 +885,7 @@ async function doctor(live) {
     cli: { routes: inventory.routes.length, endpoints_doc: 'docs/endpoints.md', manifest: 'fixtures/manifest.json' },
     cdp: { host: '127.0.0.1', port: Number(cdpPort), checked: false },
     config: { file: configFile, exists: await exists(configFile), TECNOEMPLEO_CDP_PORT: cdpPort, TECNOEMPLEO_CV_ID: Boolean(setting('TECNOEMPLEO_CV_ID')) },
-    secrets: { names: [], note: 'No password is read or stored; login uses the Chrome password autofill. The HTTP transport keeps session cookies in a 0600 file (auth status).' },
+    secrets: { names: [], note: 'No password is read or stored. Every request is plain HTTP with the session cookies of `auth login --cookie-file`, kept in a 0600 file (auth status). The login and sign-up pages of Tecnoempleo sit behind a Cloudflare managed challenge no HTTP client passes.' },
     auth_source: httpMode() ? 'cookie-file' : 'chrome-session',
     state: {
       runtime_prefix: runtime,
@@ -964,15 +964,14 @@ async function main() {
   }
   if (command === 'auth') {
     const [operation, ...rest] = args;
-    if (!['login', 'status', 'logout'].includes(operation)) throw usage('Usage: tecnoempleo auth login (--cookie-file FILE|- | --from-chrome) | status | logout');
+    if (!['login', 'status', 'logout'].includes(operation)) throw usage('Usage: tecnoempleo auth login --cookie-file FILE|- | status | logout');
     if (operation === 'login') {
       let values;
-      try { values = parseArgs({ args: rest, options: { 'cookie-file': string, 'from-chrome': flag } }).values; } catch { throw usage('auth login takes --cookie-file FILE|- or --from-chrome.'); }
-      if (Boolean(values['cookie-file']) === Boolean(values['from-chrome'])) throw usage('Pass exactly one of --cookie-file FILE|- and --from-chrome.');
-      let cookies, agent;
-      if (values['from-chrome']) ({ cookies, user_agent: agent } = await chromeCookies());
-      else try { cookies = JSON.parse(await (values['cookie-file'] === '-' ? new Response(process.stdin).text() : readFile(values['cookie-file'], 'utf8'))); } catch { throw usage('The cookie file is not readable JSON.'); }
-      return success({ cookies: await importCookies(cookies, agent), file: jarFile() });
+      try { values = parseArgs({ args: rest, options: { 'cookie-file': string } }).values; } catch { throw usage('auth login takes --cookie-file FILE|-.'); }
+      if (!values['cookie-file']) throw usage('Pass --cookie-file FILE|- (a JSON cookie list, or {cookies, user_agent}).');
+      let cookies;
+      try { cookies = JSON.parse(await (values['cookie-file'] === '-' ? new Response(process.stdin).text() : readFile(values['cookie-file'], 'utf8'))); } catch { throw usage('The cookie file is not readable JSON.'); }
+      return success({ cookies: await importCookies(cookies), file: jarFile() });
     }
     if (rest.length) throw usage('auth ' + operation + ' takes no arguments.');
     if (operation === 'logout') { await dropCookies(); return success({ file: jarFile(), present: false }); }

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
@@ -156,8 +156,8 @@ async function openTab() {
 const userAgent = () => setting('TECNOEMPLEO_USER_AGENT') || savedAgent || 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
 let savedAgent = '';
 export const jarFile = () => (process.env.XDG_DATA_HOME || homedir() + '/.local/share') + '/tecnoempleo-cli/cookies.json';
-// TECNOEMPLEO_TRANSPORT=chrome|http|auto: auto uses HTTP once a cookie file exists, Chrome until then.
-export const httpMode = () => { const mode = setting('TECNOEMPLEO_TRANSPORT', 'auto'); return mode === 'http' || (mode === 'auto' && existsSync(jarFile())); };
+// TECNOEMPLEO_TRANSPORT=http (default) or chrome (legacy: every request runs in a signed-in Chrome tab).
+export const httpMode = () => setting('TECNOEMPLEO_TRANSPORT', 'http') !== 'chrome';
 
 async function readJar() {
   try {
@@ -165,7 +165,7 @@ async function readJar() {
     savedAgent = jar.user_agent || '';
     return jar;
   } catch {
-    throw new CliError(3, 'No Tecnoempleo cookie file.', null, 'Run `tecnoempleo auth login --from-chrome` (or --cookie-file FILE), then retry.');
+    throw new CliError(3, 'No Tecnoempleo cookie file.', null, 'Run `tecnoempleo auth login --cookie-file FILE` with the cookies of a Tecnoempleo session, then retry.');
   }
 }
 
@@ -191,30 +191,6 @@ export const dropCookies = () => unlink(jarFile()).then(() => true, () => false)
 export async function cookieNames() {
   try { return [...new Set(JSON.parse(await readFile(jarFile(), 'utf8')).cookies.map(c => c.name))].sort(); } catch { return []; }
 }
-
-// One browser-level CDP read of the account cookies and the browser's own User-Agent (Cloudflare binds its clearance to it).
-export async function chromeCookies() {
-  let version;
-  try {
-    version = await (await fetch(cdp + '/json/version', { signal: AbortSignal.timeout(4000) })).json();
-    const ws = new WebSocket(version.webSocketDebuggerUrl);
-    const cookies = await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('timeout')), 15000);
-      ws.addEventListener('open', () => ws.send(JSON.stringify({ id: 1, method: 'Storage.getCookies' })));
-      ws.addEventListener('error', () => reject(new Error('ws')));
-      ws.addEventListener('message', event => {
-        const message = JSON.parse(event.data);
-        if (message.id !== 1) return;
-        clearTimeout(timeout);
-        message.result ? resolve(message.result.cookies) : reject(new Error('cdp'));
-      });
-    }).finally(() => ws.close());
-    return { cookies, user_agent: version['User-Agent'] };
-  } catch {
-    throw new CliError(3, 'Open the signed-in Chrome on CDP port ' + cdpPort + ' (TECNOEMPLEO_CDP_PORT).');
-  }
-}
-const syncFromChrome = async () => { const { cookies, user_agent } = await chromeCookies(); await importCookies(cookies, user_agent); };
 
 const cookieMatches = (cookie, url) => {
   const domain = cookie.domain.replace(/^\./, '');
@@ -244,13 +220,15 @@ function storeCookies(jar, url, lines) {
   }
 }
 
-// The fetch readDocument() sees in HTTP mode: same-origin GETs with the jar's cookies, redirects never followed.
+// The fetch readDocument() sees in HTTP mode: same-origin GETs and POSTs with the jar's cookies, redirects never followed.
 function jarFetch(jar, state) {
   return async (input, init = {}) => {
     const url = new URL(input, origin);
-    if (url.origin !== origin || (init.method || 'GET') !== 'GET') throw new Error('The HTTP transport only reads same-origin pages.');
+    const method = init.method || 'GET';
+    if (url.origin !== origin || !['GET', 'POST'].includes(method)) throw new Error('The HTTP transport only sends same-origin GETs and POSTs.');
     const agent = userAgent(), major = /Chrome\/(\d+)/.exec(agent)?.[1] || '0';
-    const response = await fetch(url, { method: 'GET', redirect: 'manual', signal: init.signal, headers: {
+    const response = await fetch(url, { method, body: init.body, redirect: 'manual', signal: init.signal, headers: {
+      ...(method === 'POST' && { Origin: origin }),
       'User-Agent': agent, 'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8', Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
       Referer: origin + '/', 'sec-ch-ua': `"Chromium";v="${major}", "Not-A.Brand";v="24", "Google Chrome";v="${major}"`,
       'sec-ch-ua-mobile': '?0', 'sec-ch-ua-platform': '"Linux"', 'Sec-Fetch-Dest': 'empty', 'Sec-Fetch-Mode': 'same-origin', 'Sec-Fetch-Site': 'same-origin',
@@ -266,11 +244,11 @@ function jarFetch(jar, state) {
 }
 
 // Runs readDocument (written for the page) over HTTP: its DOM work goes to jsdom, its fetch to jarFetch.
-async function httpDocument(url, publicRead, challengePattern) {
+async function httpDocument(url, publicRead, challengePattern, updateBody = null) {
   const { JSDOM } = await import('jsdom');
   const jar = await readJar(), state = { dirty: false, redirect: null };
   const read = new Function('location', 'fetch', 'document', 'return (' + readDocument + ')')(new URL(origin), jarFetch(jar, state), new JSDOM('').window.document);
-  const value = await read(url, null, publicRead, challengePattern);
+  const value = await read(url, updateBody, publicRead, challengePattern);
   if (state.dirty) await writeJar(jar);
   return value?.redirected && state.redirect ? { ...value, redirect: state.redirect } : value;
 }
@@ -441,9 +419,10 @@ export async function browserSession(run, { preview = false, publicRead = false 
       if (!session.relogin) throw new CliError(3, 'The Tecnoempleo session is expired; --no-relogin refused the autofill login.', http,
         'Repeat without --no-relogin (it logs in once through Chrome autofill) or log in by hand, then retry.');
       renewed = true;
+      if (viaHttp) throw new CliError(3, 'The Tecnoempleo session expired. Its login page sits behind a Cloudflare managed challenge that no HTTP client passes, so the CLI cannot sign in by itself.', http,
+        'Import the cookies of a live session with `tecnoempleo auth login --cookie-file FILE`, then retry.');
       await useChrome();
       await renewSession(tab);
-      if (viaHttp) await syncFromChrome();  // the new session cookies go into the cookie file
     };
     // Finds the signed-in tab. HTTP mode only comes here for a write or a Chrome login.
     const useChrome = async () => {
@@ -477,7 +456,7 @@ export async function browserSession(run, { preview = false, publicRead = false 
         await delay(1000 + Math.random() * 2000);
       }
       const read = async () => {
-        if (viaHttp && updateBody === null) return httpDocument(destination.href, publicRead, challenge.source);
+        if (viaHttp) return httpDocument(destination.href, publicRead, challenge.source, updateBody);
         await useChrome();
         return evaluate(tab, readDocument, destination.href, updateBody, publicRead, challenge.source);
       };

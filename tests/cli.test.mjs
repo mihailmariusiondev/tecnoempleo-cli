@@ -18,6 +18,7 @@ function cli(args, { tabs = null, page = null, cv = '', config = null, fetchBody
   if (guardChildren) env.NODE_OPTIONS = '--import=' + join(root, 'tests/guard.mjs');
   if (pages) env.TE_PAGES = JSON.stringify(pages);
   if (renew) env.TE_RENEW = '1';
+  env.TECNOEMPLEO_TRANSPORT = http || (!tabs && !page) ? 'http' : 'chrome';  // fake-Chrome tests pass tabs/page; the rest run over HTTP
   if (http) env.TE_HTTP = JSON.stringify(http);
   if (tabs) env.TE_TABS = JSON.stringify(tabs);
   if (page) env.TE_PAGE = JSON.stringify(page);
@@ -570,6 +571,30 @@ test('a read over HTTP sends the jar cookies, needs no Chrome and stores a rotat
   assert.equal(read.redirect, 'manual');
   assert.deepEqual(run.requests.filter(r => r.fetch && r.fetch.startsWith('http://127.0.0.1')), []);
   assert.match(readFileSync(join(dir, 'tecnoempleo-cli/cookies.json'), 'utf8'), /"value":"rotated"/);
+});
+
+test('HTTP: a POST (the help search) goes over HTTP with the jar cookies and an Origin header, never through Chrome', () => {
+  const dir = login();
+  const page = '<html><head><title>Ayuda</title></head><body><main><form action="/ayuda.php" method="post"><input name="pclave"><input type="submit" name="buscar" value="Buscar"></form><p>respuesta</p></main></body></html>';
+  const run = cli(['buscar-en-ayuda', 'curriculum'], { dir, http: { '/ayuda.php': { body: page } } });
+  assert.equal(run.code, 0, JSON.stringify(run.out.error));
+  const [get, post] = run.requests.filter(r => r.http);
+  assert.equal(get.method, 'GET');
+  assert.equal(post.method, 'POST');
+  assert.match(post.body, /pclave=curriculum/);
+  assert.match(post.body, /buscar=Buscar/);
+  assert.equal(post.origin, 'https://www.tecnoempleo.com');
+  assert.match(post.cookie, /PHPSESSID=fake-session/);
+  assert.deepEqual(run.requests.filter(r => r.fetch && r.fetch.startsWith('http://127.0.0.1')), []);
+});
+
+test('HTTP: an expired session cannot sign in alone and says why (login sits behind a managed challenge)', () => {
+  const dir = login();
+  const run = cli(['mis-candidaturas'], { dir, http: { '/profesionales/segui.php': { status: 302, headers: { location: '../finsesion.php?r=c' } } } });
+  assert.equal(run.code, 3);
+  assert.match(run.out.error.message, /managed challenge/);
+  assert.match(run.out.error.next_step, /auth login --cookie-file/);
+  assert.equal(run.requests.filter(r => r.http).length, 1);
 });
 
 test('HTTP: a Cloudflare challenge stops with a saved cooldown and no retry', () => {

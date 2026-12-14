@@ -4,7 +4,7 @@ A command-line client for the candidate side of Tecnoempleo (Spanish IT job boar
 
 > Unofficial tool, not affiliated with or endorsed by Tecnoempleo. It drives the site's candidate pages through your own browser session; automated use may break the site's terms and get the account suspended. Use it on your own account at your own risk.
 
-Requires Node.js 22+, Linux with `flock`. Page reads go over plain HTTP once `tecnoempleo auth login` stored the site's cookies (see HTTP transport below); otherwise, and for writes, a Chrome signed in to Tecnoempleo with its DevTools port open (`--remote-debugging-port=9222`; never started by the CLI). A logged-out session renews itself: the CLI opens the login form and Chrome's password autofill fills it, with no credential read or stored. Reads repeat once after the login and writes never repeat. One attempt per command; a failed login pauses the CLI for 15 minutes. `--no-relogin` (before or after the command) turns that login off for one command: an expired session then fails with exit 3, for scripts that must never type into Chrome. Previews that explicitly read a current form never log in or open a tab. An expired or missing session fails with exit 3. Two-step verification or a captcha needs a human.
+Requires Node.js 22+, Linux with `flock`. Every request is plain HTTP with the session cookies of `tecnoempleo auth login --cookie-file FILE`; no browser runs (`TECNOEMPLEO_TRANSPORT=chrome` is a legacy opt-in that drives a signed-in Chrome on its DevTools port). Tecnoempleo's login and sign-up pages sit behind a Cloudflare managed challenge that no HTTP client passes, so the CLI cannot sign in by itself: an expired session ends in exit 3 and a fresh cookie file must be imported.
 
 ## Install
 
@@ -88,7 +88,7 @@ CV y cuenta:
       Open my account settings (privacy, e-mail, password and notices).
 
 Setup:
-  auth login (--cookie-file FILE|- | --from-chrome) | status | logout
+  auth login --cookie-file FILE|- | status | logout
       Import, check or drop the cookie file the HTTP transport reads (no Chrome needed afterwards).
   doctor [--live]
       Check local CLI configuration without network. Use doctor --live to verify the Chrome session with one account read and no login attempt.
@@ -98,7 +98,7 @@ Setup:
       Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.
 
 Writes preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.
-A read whose session expired logs in once through Chrome autofill; --no-relogin (any position) makes it fail with exit 3 instead.
+A read whose session expired fails with exit 3: Tecnoempleo's login page is behind a Cloudflare managed challenge, so import fresh cookies with auth login --cookie-file.
 Output is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.
 
 Advanced: `tecnoempleo api --help` lists the 78 endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.
@@ -110,11 +110,11 @@ No read or preview reaches the registration routes (`/validacion_enviar.php`, `/
 ## HTTP transport (no browser)
 
 ```sh
-tecnoempleo auth login --from-chrome        # or --cookie-file FILE|- : a JSON list of cookies (name, value, domain, path, secure, expires)
+tecnoempleo auth login --cookie-file FILE|-     # a JSON cookie list (name, value, domain, path, secure, expires) or {cookies, user_agent}
 tecnoempleo mis-candidaturas
 ```
 
-Cookies and the browser's User-Agent (Cloudflare binds its clearance to it) are kept 0600 in `${XDG_DATA_HOME:-~/.local/share}/tecnoempleo-cli/cookies.json`; cookies the site rotates are written back. `auth status` shows names only, `auth logout` deletes the file. Page reads (every command but `apply --send`) then need no Chrome. A logged-out session still renews itself through Chrome autofill and re-imports the new cookies, so Chrome is only the fallback for login and writes. `TECNOEMPLEO_TRANSPORT=chrome|http|auto` forces one (default `auto`: HTTP once the cookie file exists). The page parsing runs in jsdom, the only runtime dependency (`npm install`).
+Cookies and the User-Agent they came from (Cloudflare binds its clearance to it) are kept 0600 in `${XDG_DATA_HOME:-~/.local/share}/tecnoempleo-cli/cookies.json`; cookies the site rotates are written back. `auth status` shows names only, `auth logout` deletes the file. Reads and writes (`apply --send`, the help search) go over HTTP; a POST carries the jar cookies and an `Origin` header and redirects are never followed. A logged-out session is exit 3 with the reason: signing in needs the managed challenge, which no HTTP client passes.
 
 ## Advanced: endpoint commands
 
@@ -201,7 +201,7 @@ Run `npm test` for the offline suite. It blocks sockets and replaces Chrome with
 
 ## Troubleshooting
 
-- Exit 3 `session`: Chrome is not on `TECNOEMPLEO_CDP_PORT`, has no Tecnoempleo tab, or the login renewal failed (no saved password, captcha or two-step verification): sign in by hand.
+- Exit 3 `session`: the session expired (import fresh cookies with `auth login --cookie-file`) or there is no cookie file.
 - Exit 5 `blocked`: wait out the cool-down or the other running command; never loop.
 - Exit 2 asking for `--cv`: pass `--cv N` or set `TECNOEMPLEO_CV_ID`.
 - Exit 4 `drift`: review the named response field and run `tecnoempleo drift` to check the recorded contract.

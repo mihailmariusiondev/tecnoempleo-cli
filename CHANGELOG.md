@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The default transport is plain HTTP and now also sends POSTs (`apply --send`, the help search) with the jar cookies and an `Origin` header. An expired session reports why it cannot renew (the login page is behind a Cloudflare managed challenge) instead of driving Chrome's autofill. `auth login --from-chrome` was removed; `TECNOEMPLEO_TRANSPORT=chrome` is the legacy opt-in.
 - HTTP transport: `tecnoempleo auth login|status|logout` keeps the site's cookies in a 0600 file and page reads run over plain HTTP with no Chrome (jsdom parses the pages). Chrome remains the transport until a cookie file exists, for writes and for the autofill login (whose new cookies are re-imported). New runtime dependency: jsdom.
 
 - Add `selftest` for offline response replay and paced live checking of candidate read tasks.
