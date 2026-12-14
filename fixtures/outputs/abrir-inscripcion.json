@@ -16,9 +16,10 @@
     "outcome": "ok",
     "exit_code": 0,
     "data": {
+      "method": "GET",
       "path": "/enviar.php",
-      "source": "loaded_chrome_dom",
-      "fields": []
+      "dry_run": true,
+      "transmitted": false
     },
     "error": null
   }

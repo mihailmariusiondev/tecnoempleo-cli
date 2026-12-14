@@ -138,7 +138,7 @@ def main():
     pending = list(pairs)
     for command in pending:
         words, path = pairs[command]
-        envelope = run_json([*lock, str(ROOT / "tecnoempleo"), "--json", "--no-relogin", command, *words], env=env)
+        envelope = run_json([*lock, str(ROOT / "tecnoempleo"), "--json", command, *words], env=env)
         (directory / (command + ".json")).write_text(json.dumps(envelope, ensure_ascii=False))
         if not envelope.get("ok"):
             error = envelope.get("error") or {}
