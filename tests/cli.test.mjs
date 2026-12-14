@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createCipheriv, createHash, pbkdf2Sync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -589,6 +589,14 @@ test('Chrome profile: with no jar the session and the real User-Agent come from 
   assert.doesNotMatch(read.cookie, /unrelated/);
   assert.match(read.agent, /Chrome\/188\.0\.0\.0 /);
   assert.equal(statSync(join(dir, 'tecnoempleo-cli/cookies.json')).mode & 0o777, 0o600);
+});
+
+test('Chrome profile: without a Last Version file the old fixed User-Agent is sent', () => {
+  const profile = chromeProfile();
+  rmSync(join(profile, 'Last Version'));
+  const run = cli(['mis-candidaturas'], { profile, http: { '/profesionales/segui.php': { body: accountPage } } });
+  assert.equal(run.code, 0, JSON.stringify(run.out));
+  assert.match(run.requests.find(r => r.http).agent, /Chrome\/159\.0\.0\.0 /);
 });
 
 test('Chrome profile: a rejected session is replaced from the profile and the read repeats once', () => {

@@ -7,8 +7,8 @@ import { join } from 'node:path';
 // shortcut: only the `v10` cookie encryption (Linux `--password-store=basic`); a keyring-backed `v11` cookie is skipped, add a secret-tool lookup if ever needed.
 
 export function chromeUserAgent(profile) {
-  let major = '0';
-  try { major = readFileSync(join(profile, 'Last Version'), 'utf8').split('.')[0]; } catch {}
+  let major = '159';  // the old fixed UA, for a profile without a readable `Last Version`
+  try { major = readFileSync(join(profile, 'Last Version'), 'utf8').split('.')[0] || major; } catch {}
   return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
 }
 
