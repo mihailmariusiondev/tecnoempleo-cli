@@ -12,7 +12,7 @@ Skill: `skill/SKILL.md`
 | Build | `uv build --wheel` |
 
 ## Runtime
-- `uv`, Python >=3.11.5. Every request (reads and POSTs) uses the cookie jar the CLI copies by itself from the owner Chrome profile's files (setting `TECNOEMPLEO_CHROME_PROFILE`; no browser, no CDP) when the jar is missing or the session is rejected. The CLI cannot sign in: the login and sign-up pages sit behind a Cloudflare managed challenge. Tests fake the socket layer (curl_cffi's `Session`) and the cookie store, never a browser.
+- `uv`, Python >=3.11.5. Every request (reads and POSTs) uses the cookie jar the CLI copies by itself from the owner Chrome profile's files (setting `TECNOEMPLEO_CHROME_PROFILE`; no browser, no CDP) when the jar is missing or the session is rejected. The CLI cannot sign in: the login and sign-up pages sit behind a Cloudflare managed challenge. Tests fake the socket layer (curl_cffi's `Session`) and the cookie store, never a browser. Renewal path: sign in by hand once in the owner Chrome with «Recordar sesión» ticked (the session cookie then lasts about 30 days); the CLI copies it from the profile files, which Chrome may take a minute to flush after the sign-in.
 
 ## Gotchas
 - The CLI is the root file `tecnoempleo`; `transport.py` (settings, jar, `Browser`: paced reads and the two writes, classification of Tecnoempleo's stop pages), `pages.py` (URLs and the HTML parser: forms, links, cards, text), `response_schema.py`, `selftest.py` are mapped into the wheel by `pyproject.toml`. Cookies, User-Agent, the curl_cffi Chrome fingerprint, the one renewal, pacing and cool-down (`rate` state file) come from the `cli-session` library, a git-URL dependency pinned to a commit. No browser code anywhere in the repo.
