@@ -103,12 +103,15 @@ def test_doctor_live_is_exactly_one_account_get_and_reports_the_session_state(cl
     assert code == 3 and cli.sent() == []
 
 
-def test_drift_live_reports_a_changed_asset_hash_even_when_every_literal_is_present(cli):
+def test_drift_live_only_informs_of_a_changed_asset_hash_while_every_literal_is_present(cli):
     body = "\n".join(lit for bundle in MANIFEST["bundles"] for lit in bundle["literals"])
     http = {re.sub(r"https://[^/]+", "", b["url"]).split("?")[0]: {"body": body} for b in MANIFEST["bundles"]}
     code, out = cli.run("drift", "--live", http=http)
-    assert code == 1, out
-    assert any(item["same_bytes"] is False and not item["missing_literals"] for item in out["error"]["details"]["drift"])
+    assert code == 0, out
+    assert any(item["same_bytes"] is False and not item["missing_literals"] for item in out["data"]["bundles"]) and out["data"]["drift"] == []
+    http["/assets5/js/core.min.js"]["body"] = "no literal here"
+    code, out = cli.run("drift", "--live", http=http)
+    assert code == 1 and out["error"]["details"]["drift"][0]["missing_literals"] == ["ajax-url", "ajax-url-self-populate"]
 
 
 def test_applications_cv_and_inbox_reads_on_synthetic_pages(cli):

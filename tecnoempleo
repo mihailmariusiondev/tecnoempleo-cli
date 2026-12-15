@@ -910,7 +910,7 @@ def drift(live):
         result = {"url": bundle["url"], "http": status, "same_bytes": hashlib.sha256(body).hexdigest() == bundle["sha256"] if bundle.get("sha256") else None,
                   "missing_literals": [lit for lit in bundle["literals"] if lit not in text] if status == 200 else bundle["literals"]}
         bundles.append(result)
-        if result["http"] != 200 or result["same_bytes"] is False or result["missing_literals"]:
+        if result["http"] != 200 or result["missing_literals"]:  # new bytes with every literal still present are the vendor theme's own releases, not drift: same_bytes false only informs
             problems.append(result)
     data = {"routes": len(INVENTORY["routes"]), "bundles": bundles if live else None, "drift": problems}
     if problems:

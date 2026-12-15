@@ -1110,12 +1110,12 @@
   "bundles": [
     {
       "url": "https://www.tecnoempleo.com/assets5/js/core.min.js?020",
-      "sha256": "18679372c5a07e2b077948988f3e26a5f5dbf916aafed0aa14588154c536abf1",
+      "sha256": "e9ce631d7193b2fd1d24b08f0f298ad530e856fa0f7f3be37eeafdd5fed39335",
       "literals": [
         "ajax-url",
         "ajax-url-self-populate"
       ],
-      "why": "readDocument reads the data-ajax-* select attributes this script drives"
+      "why": "readDocument reads the data-ajax-* select attributes this script drives (ajax_select.process reads data-ajax-url-self-populate; re-pinned 15/12/2026 after the site republished the file under the same ?020)"
     },
     {
       "url": "https://www.tecnoempleo.com/",
