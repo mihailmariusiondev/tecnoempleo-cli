@@ -30,6 +30,8 @@ NATIVE = {entry["command"]: entry for entry in INVENTORY["routes"]}
 PROFESSIONALS = "/profesionales/"
 ROUTES = {"filters": "/busqueda-empleo.php", "search": "/ofertas-trabajo/", "applications": PROFESSIONALS + "segui.php", "application": PROFESSIONALS + "seguimiento.php",
           "inbox": PROFESSIONALS + "mensajesp.php", "profile": PROFESSIONALS + "curriculum.php", "screening": "/responder-kq.php"}
+GET_WRITES = {"marcar-notificaciones-leidas"}  # the blocked templates that --confirm may send: one harmless GET the portal's own link makes
+FORM_ROUTES = {e["route"].split(" ")[1] for e in INVENTORY["routes"] if e["route"].startswith("POST ") and e["handler"] in ("preview", "editor-preview")}  # what --confirm may POST to
 EDITORS = ["cursos", "cvtxt", "datos_personales", "estudios", "experiencia", "funciones", "identidad", "idiomas", "otras_especificaciones", "referencias", "tecnologias"]
 EDITOR_PREFIX = PROFESSIONALS + "ajax_controller/modal_"
 CREDENTIAL = re.compile(r"password|passw|secret|token|csrf|xsrf|auth|session|captcha|nonce|challenge|cookie|^hmac$|^signature$|^tk$", re.I)
@@ -50,7 +52,7 @@ COMMANDS = {
     "application": ("REFERENCE", "Read one application’s status and history."),
     "inbox": ("", "Read the employer message inbox."),
     "profile": ("[--cv N]", "Read the CV or one of the editor links returned by the CV."),
-    "apply": ("OFFER_URL --form-file FILE [--answers-file FILE] [--fields FILE] [--cv N] [--dry-run | --send]", "Preview a native application or send it after approval."),
+    "apply": ("OFFER_URL --form-file FILE [--answers-file FILE] [--fields FILE] [--cv N] [--dry-run | --send]", "Preview a native application or send it after approval (--confirm is the same as --send)."),
     "screening": ("--url-file FILE [--fields FILE] [--submit NAME] [--form-file FILE | --live-form] [--dry-run]", "Preview an existing screening form without answering it on the site."),
 }
 
@@ -58,16 +60,16 @@ OPTIONS = {
     "search": {"filter": "list", "page": "string", "limit": "string"},
     "applications": {"page": "string", "filter": "list", "limit": "string"},
     "profile": {"cv": "string"},
-    "apply": {"fields": "string", "cv": "string", "form-file": "string", "answers-file": "string", "dry-run": "flag", "send": "flag"},
+    "apply": {"fields": "string", "cv": "string", "form-file": "string", "answers-file": "string", "dry-run": "flag", "send": "flag", "confirm": "flag"},
     "screening": {"url-file": "string", "fields": "string", "submit": "string", "dry-run": "flag", "live-form": "flag", "form-file": "string"},
 }
 
 NATIVE_SPECS = {
     "read": ("[--param NAME=VALUE ...]", {"param": "list"}),
-    "blocked": ("[--dry-run] [--param NAME=VALUE ...]", {"dry-run": "flag", "param": "list"}),
+    "blocked": ("[--dry-run] [--param NAME=VALUE ...]", {"dry-run": "flag", "param": "list", "confirm": "flag"}),
     "editor": ("[--url URL | --cv N]", {"url": "string", "cv": "string"}),
-    "editor-preview": ("[--url URL | --cv N] [--fields FILE] [--submit NAME] [--live-form] [--dry-run]", {"url": "string", "cv": "string", "fields": "string", "submit": "string", "dry-run": "flag", "live-form": "flag"}),
-    "preview": ("[--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]", {"form-file": "string", "live-form": "flag", "fields": "string", "control": "string", "dry-run": "flag"}),
+    "editor-preview": ("[--url URL | --cv N] [--fields FILE] [--submit NAME] [--live-form] [--dry-run | --confirm]", {"url": "string", "cv": "string", "fields": "string", "submit": "string", "dry-run": "flag", "live-form": "flag", "confirm": "flag"}),
+    "preview": ("[--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run | --confirm]", {"form-file": "string", "live-form": "flag", "fields": "string", "control": "string", "dry-run": "flag", "confirm": "flag"}),
     "offer-preview": ("OFFER_URL [--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]", {"form-file": "string", "live-form": "flag", "fields": "string", "control": "string", "dry-run": "flag"}),
     "technology": ("TECHNOLOGY", {}),
     "company": ("COMPANY_URL", {}),
@@ -81,6 +83,7 @@ NATIVE_SPECS = {
 OPTION_HELP = {
     "dry-run": "Preview only: build the request or show the route; send nothing",
     "send": "Send the application once for real; needs the user's approval of the exact text",
+    "confirm": "Read the live form, put --fields in, POST it once and read it back (needs --fields; without it the command only previews)",
     "form-file": "Preview against a native application form JSON (offline).",
     "live-form": "Read the current form over HTTP instead of the offline preview; never submit it",
     "fields": "JSON file {\"field\": \"value\" | [\"values\"]} with the values to put in the form; unknown or read-only fields are refused",
@@ -101,8 +104,8 @@ OPTION_HELP = {
 TASKS = {
     "Buscar ofertas": {"buscar-ofertas": "Search offers: items with reference, title, url, company, date, location, remote, salary, applied. Filters from buscar-empleo, e.g. --filter en_remoto=1 (100% remote; 2 on-site, 3 hybrid), --filter pr=CODE (province), --filter ult_24h=1 (today). Tecnoempleo has no salary filter: search, then keep the items whose salary meets the minimum.", "buscar-empleo": "List the search filters and their native codes (provinces, remote modes, experience, contract...).", "ofertas-por-tecnologia": "Offers for one technology slug, e.g. angular.", "ver-oferta": "Read one offer by its URL: text, external (redirects to the employer ATS), announced_questions.", "ver-empresa": "Read a company page by its URL (…/re-ID).", "ultimas-ofertas": "Latest offers published on the portal.", "ofertas-recomendadas": "Offers Tecnoempleo recommends to me (selección de ofertas).", "mis-ofertas-favoritas": "Offers saved as favourites."},
     "Candidaturas": {"mis-candidaturas": "List my applications and their status (page with --page; next_url null at the end). For archived applications use historial-de-candidaturas.", "informacion-del-proceso": "One application's status and history by its 20-character reference.", "historial-de-candidaturas": "Show my older applications history (archived applications).", "apply": "--form-file previews a saved native application form with --answers-file. Use --dry-run to preview. --send requires approval of the exact text.", "ver-cuestionario": "Read (only) the questions of a screening questionnaire an employer sent; its link sits in a file (--url-file).", "responder-cuestionario": "Preview answering that questionnaire with --fields FILE (--dry-run only; never sent)."},
-    "Mensajes y avisos": {"mensajes-con-empresas": "Read the employer message inbox: items (id, label, url) and count; both null when messages exist but their rows could not be read (then read text).", "mis-notificaciones": "Read the portal notifications.", "quien-ve-mi-cv": "Which companies viewed my CV.", "mis-alertas": "Read my job alerts.", "guardar-alertas": "Preview changing the job alerts (--dry-run only; never sent)."},
-    "CV y cuenta": {"mis-cvs": "Read the CV (--cv N or TECNOEMPLEO_CV_ID) and its editors: one entry per section with its open/add urls and one url per existing item (id).", "ver-cv-en-texto": "Read the free-text CV editor.", "guardar-cv-en-texto": "Preview changing the free-text CV (--fields FILE, --dry-run only; never sent).", "ver-experiencia": "Read the work-experience editor of the CV.", "ver-tecnologias": "Read the technologies editor of the CV.", "cartas-de-presentacion": "Read the saved cover letters.", "mi-cuenta": "Open the account home page. For account settings use configuracion.", "configuracion": "Open my account settings (privacy, e-mail, password and notices)."},
+    "Mensajes y avisos": {"mensajes-con-empresas": "Read the employer message inbox: items (id, label, url) and count; both null when messages exist but their rows could not be read (then read text).", "mis-notificaciones": "Read the portal notifications.", "quien-ve-mi-cv": "Which companies viewed my CV.", "mis-alertas": "Read my job alerts.", "guardar-alertas": "Preview changing the job alerts, or with --confirm send --fields once and read them back."},
+    "CV y cuenta": {"mis-cvs": "Read the CV (--cv N or TECNOEMPLEO_CV_ID) and its editors: one entry per section with its open/add urls and one url per existing item (id).", "ver-cv-en-texto": "Read the free-text CV editor.", "guardar-cv-en-texto": "Preview changing the free-text CV (--fields FILE), or with --confirm send it once and read it back.", "ver-experiencia": "Read the work-experience editor of the CV.", "ver-tecnologias": "Read the technologies editor of the CV.", "cartas-de-presentacion": "Read the saved cover letters.", "mi-cuenta": "Open the account home page. For account settings use configuracion.", "configuracion": "Open my account settings (privacy, e-mail, password and notices)."},
 }
 
 SETUP = {
@@ -157,7 +160,7 @@ def help_text(command=None):
     return ("Usage: tecnoempleo [--json] [--soft-drift] COMMAND [ARGS]\n\nTecnoempleo candidate account over plain HTTP with an imported cookie file. Task commands:\n\n" +
             "\n\n".join(group + ":\n" + "\n".join(line(name, usage_of(name), text) for name, text in names.items()) for group, names in TASKS.items()) +
             "\n\nSetup:\n" + "\n".join(line(name, args, text) for name, (args, text) in SETUP.items()) +
-            "\n\nWrites preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval." +
+            "\n\nWrites preview by default; --dry-run is explicit preview. A CV editor or account form (guardar-*, anadir-*, crear-cv, mover-candidaturas...) is sent once with --confirm and --fields, then read back; apply sends with --send. Never sent: the questionnaire answer, e-mail and password change, account closure, spontaneous CV and the registration routes." +
             "\nA missing or rejected session is re-read once from the owner Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the owner Chrome." +
             "\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options." +
             f"\n\nAdvanced: `tecnoempleo api --help` lists the {len(endpoint_commands())} endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.")
@@ -602,7 +605,56 @@ def template_preview(method, path, next_step):
     return {"dry_run": True, "transmitted": False, "source": "route_template", "request": None, "method": method, "path": path, "next_step": next_step}
 
 
+def field_values(form, name):
+    """What a form currently holds for `name`: selected options, checked choices or the text value."""
+    out = []
+    for f in form["fields"]:
+        if f.get("name") != name:
+            continue
+        if f.get("options") is not None:
+            out += [o["value"] for o in f["options"] if o.get("selected")]
+        elif f.get("type") in ("radio", "checkbox"):
+            if f.get("checked"):
+                out.append(f.get("value"))
+        else:
+            out.append(f.get("value", ""))
+    return out
+
+
+def confirm_write(browser, form, fields, submit, path, account):
+    """--confirm: POST the live form with `fields` put in, once, then read the page again and compare. A changed value that does not read back is an unconfirmed write."""
+    if not fields:
+        raise usage("--confirm needs --fields FILE with the values to change.")
+    request = native_request(form, fields, submit, validate_required=True, mask_credentials=False)
+    if request["method"] != "POST" or Url(request["path"], ORIGIN).pathname not in FORM_ROUTES:
+        raise unavailable("Unexpected form destination or method.")
+    shown = native_request(form, fields, submit, redact_hidden=True)
+    browser.send_form(request["path"], request["body"] if request["body"] is not None else request["fields"], FORM_ROUTES, account)
+
+    def unconfirmed(why):
+        error = CliError(4, "Form sent but " + why + " Read the page before any retry.")
+        error.write_unknown = True
+        return error
+
+    try:
+        page = browser.read(path, account=account)
+    except CliError as error:
+        raise unconfirmed("the page could not be read again (" + error.args[0] + ").") from None
+    checked = 0
+    flat = lambda x: re.sub(r"\r\n|\r", "\n", str(x)).strip()
+    for name, given in fields.items():
+        want = sorted(flat(x) for x in (given if isinstance(given, list) else [given]))
+        seen = [sorted(flat(x) for x in field_values(f, name)) for f in page.get("forms", []) if any(x.get("name") == name for x in f["fields"])]
+        if want in seen or (any(want) and all(flat(x) in flat(page.get("text") or "") for x in want if x)):  # shown in the form, or in the page text (a list the add form fills)
+            checked += 1
+        elif any(any(v for v in row) for row in seen):  # another non-empty value: the old one is still there
+            raise unconfirmed(f"the page shows another value for {name}.")
+    return {"dry_run": False, "transmitted": True, "verified": checked > 0, "request": shown, "checked_fields": checked}
+
+
 def perform(command, args, flags):
+    if command == "apply" and flags.get("confirm"):  # the family's write flag: same as --send
+        flags = {**flags, "send": True}
     if command == "apply" and flags.get("dry-run") and flags.get("send"):
         raise usage("Choose --dry-run or --send.")
     fields = fields_from_file(flags.get("fields"))
@@ -716,6 +768,8 @@ def perform(command, args, flags):
             hydrate_editors(page, read, fields)
         submit = flags.get("submit")
         form = choose_form([f for f in page["forms"] if f["method"] == "POST" and f["action"] and (not submit or any(x["type"] == "submit" and x["name"] == submit for x in f["fields"]))])
+        if flags.get("confirm"):
+            return confirm_write(browser, form, fields, submit, path, account=command not in ("screening", "profile-update"))
         request = native_request(form, fields, submit, validate_required=True, redact_hidden=True)
         if request["method"] != "POST" or request["path"].split("?")[0] != path.split("?")[0]:
             raise unavailable("Unexpected form destination or method.")
@@ -738,7 +792,15 @@ def native_endpoint(entry, args, flags):
     method, route = entry["route"].split(" ")
     handler = entry["handler"]
     if handler == "blocked":
-        return {"method": method, "path": native_path(route, entry.get("query_keys"), flags.get("param")), "dry_run": True, "transmitted": False}
+        target = native_path(route, entry.get("query_keys"), flags.get("param"))
+        if flags.get("confirm") and entry["command"] in GET_WRITES:
+            if flags.get("dry-run"):
+                raise usage("--confirm cannot go with --dry-run.")
+            answer = browser_session(lambda browser: browser.read(target, account=True, write_get=True))  # the portal's own link, one GET; there is nothing to read back
+            return {"dry_run": False, "transmitted": True, "verified": False, "method": method, "path": target, "redirected_to": ((answer.get("redirect") or {}).get("headers") or {}).get("location")}
+        if flags.get("confirm"):
+            raise usage("This action is never sent by the CLI; see docs/COVERAGE.md.")
+        return {"method": method, "path": target, "dry_run": True, "transmitted": False}
     if handler == "registration-preview":
         return perform(handler, args, flags)
     if handler == "registration-view":
@@ -750,6 +812,10 @@ def native_endpoint(entry, args, flags):
         editor_path = editor_route(flags["url"]) if flags.get("url") else route + "?idversion_curri=" + digits(cv_version(flags), "CV version")
         if editor_path.split("?")[0] != route:
             raise usage("The editor URL belongs to a different action.")
+        if flags.get("confirm"):
+            if flags.get("dry-run") or flags.get("form-file"):
+                raise usage("--confirm sends the live form: it cannot go with --dry-run or --form-file.")
+            flags = {**flags, "live-form": True}
         if handler == "editor-preview" and not flags.get("live-form"):
             fields_from_file(flags.get("fields"))
             return template_preview(method, route, "Use --live-form to inspect the current CV editor and validate changes.")
@@ -812,16 +878,22 @@ def native_endpoint(entry, args, flags):
         expected = offer if route.startswith("/{offer}/") else route
         fields = fields_from_file(flags.get("fields"))
 
-        def preview(forms):
+        def preview(forms, browser=None, reread=None):
             eligible = [f for f in forms if f["method"] == "POST" and f["action"] and url(f["action"]).pathname == expected
                         and (not flags.get("control") or any(x["name"] == flags["control"] for x in f["fields"]))]
             form = choose_form(eligible)
             submit = flags["control"] if any(x["name"] == flags.get("control") and x["type"] == "submit" for x in form["fields"]) else None
+            if flags.get("confirm"):
+                return confirm_write(browser, form, fields, submit, reread, account=reread.startswith(PROFESSIONALS))
             request = native_request(form, fields, submit, redact_hidden=True)
             if request["method"] != "POST" or request["path"].split("?")[0] != expected:
                 raise unavailable("Unexpected native form destination.")
             return {"dry_run": True, "transmitted": False, "request": request, "form_fields": form_fields(form)}
 
+        if flags.get("confirm"):
+            if flags.get("dry-run") or flags.get("form-file"):
+                raise usage("--confirm sends the live form: it cannot go with --dry-run or --form-file.")
+            flags = {**flags, "live-form": True}
         if flags.get("form-file") and flags.get("live-form"):
             raise usage("Choose --form-file or --live-form.")
         if flags.get("form-file"):
@@ -844,7 +916,7 @@ def native_endpoint(entry, args, flags):
         if not offer and not entry.get("form_source") and not any(r["route"] == "GET " + route and r["handler"] != "blocked" for r in INVENTORY["routes"]):
             raise unavailable("Provide --form-file with an already captured native form.")
         path = offer or entry.get("form_source") or route + ("?idversion_curri=" + cv_version(flags) if route == ROUTES["profile"] else "")
-        return browser_session(lambda browser: {**preview(browser.read(path, account=path.startswith(PROFESSIONALS))["forms"]), "source": "live_form"})
+        return browser_session(lambda browser: {**preview(browser.read(path, account=path.startswith(PROFESSIONALS))["forms"], browser, path), "source": "live_form"})
     return perform(handler, args, flags)
 
 

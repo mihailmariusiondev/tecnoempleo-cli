@@ -538,3 +538,76 @@ def test_apply_send_never_repeats_a_post_and_reports_an_unconfirmed_write(cli, t
     http["/enviar.php"] = {"status": 401}  # a lapsed session on the POST: exit 3, and no renewal repeats it
     code, out = cli.run(*args, profile=cli.chrome_profile(session="newer"), http=http)
     assert code == 3 and len(cli.sent()) == 1
+
+
+CVTXT = "/profesionales/ajax_controller/modal_cvtxt.php"
+
+
+def cvtxt_page(text="", cmd="x"):
+    form = {"id": "form_cvtxt", "method": "POST", "action": CVTXT + "?idversion_curri=7", "fields": [
+        {"name": "idversion_curri", "type": "hidden", "value": "7"}, {"name": "cmd_accion", "type": "hidden", "value": cmd},
+        {"name": "curriculum", "type": "textarea", "value": text}, {"name": "guardar_cv_txt", "type": "submit", "value": "Guardar Curriculum"}]}
+    return {"body": page_html(title="Mi CV", forms=[form], main_lines=["Modificar CV en formato texto"])}
+
+
+def test_confirm_posts_the_live_editor_once_with_real_hidden_values_and_reads_the_text_back(cli, tmp_path):
+    cli.login()
+    fields = tmp_path / "f.json"
+    fields.write_text(json.dumps({"curriculum": "Synthetic CV"}))
+    http = {CVTXT: lambda: cvtxt_page("Synthetic CV" if cli.sent() else "")}  # the text shows once the POST went out
+    code, out = cli.run("guardar-cv-en-texto", "--cv", "7", "--confirm", "--fields", str(fields), http=http)
+    assert code == 0, out
+    assert out["outcome"] == "ok" and out["data"]["transmitted"] is True and out["data"]["verified"] is True and out["data"]["checked_fields"] == 1
+    (post,) = cli.sent()
+    assert post["path"] == CVTXT and post["url"].endswith("?idversion_curri=7")
+    assert "curriculum=Synthetic+CV" in post["body"] and "cmd_accion=x" in post["body"] and "redacted" not in post["body"]
+    assert ["cmd_accion", "<redacted>"] in out["data"]["request"]["fields"]  # the report hides hidden values, the POST does not
+
+
+def test_confirm_reports_an_unconfirmed_write_when_the_page_does_not_show_the_new_text_and_never_posts_twice(cli, tmp_path):
+    cli.login()
+    fields = tmp_path / "f.json"
+    fields.write_text(json.dumps({"curriculum": "Synthetic CV"}))
+    code, out = cli.run("guardar-cv-en-texto", "--cv", "7", "--confirm", "--fields", str(fields), http={CVTXT: cvtxt_page("old")})
+    assert code == 4 and out["outcome"] == "write_unverified" and out["error"]["write_happened"] is None and out["error"]["retryable"] is False
+    assert len(cli.sent()) == 1
+
+
+def test_confirm_needs_fields_and_refuses_dry_run_and_never_goes_to_a_non_form_route(cli, tmp_path):
+    cli.login()
+    code, out = cli.run("guardar-cv-en-texto", "--cv", "7", "--confirm", http={CVTXT: cvtxt_page()})
+    assert code == 2 and "--fields" in out["error"]["message"] and cli.sent() == []
+    code, out = cli.run("guardar-cv-en-texto", "--cv", "7", "--confirm", "--dry-run")
+    assert code == 2 and cli.requests == []
+    for blocked in ("cerrar-cuenta", "guardar-contrasena", "gestionar-mensaje", "apply"):
+        code, out = cli.run(blocked, "--confirm", http={})
+        assert code == 2 and cli.sent() == []
+
+
+def test_confirm_on_an_add_form_is_verified_by_the_list_text_when_the_form_comes_back_empty(cli, tmp_path):
+    cli.login()
+    fields = tmp_path / "f.json"
+    fields.write_text(json.dumps({"titulo": "Synthetic letter", "contenido": "Synthetic body"}))
+    path = "/profesionales/carta_de_presentacion.php"
+
+    def page():
+        form = {"method": "POST", "action": path, "fields": [{"name": "titulo", "type": "text", "value": ""}, {"name": "contenido", "type": "textarea", "value": ""}, {"name": "cmd_anadir", "type": "submit", "value": "Guardar"}]}
+        lines = ["Mis Cartas de presentación", "Synthetic letter", "Synthetic body"] if cli.sent() else ["Mis Cartas de presentación"]
+        return {"body": page_html(authenticated=True, forms=[form], main_lines=lines)}
+
+    code, out = cli.run("guardar-carta-de-presentacion", "--confirm", "--fields", str(fields), http={path: page})
+    assert code == 0 and out["data"]["verified"] is True and len(cli.sent()) == 1, out
+
+
+def test_confirm_is_an_alias_of_send_and_marcar_notificaciones_leidas_sends_one_get(cli, tmp_path):
+    cli.login()
+    args, reference = apply_args(tmp_path, "--confirm")
+    http = {"/profesionales/segui.php": lambda: listing(reference if cli.sent() else None),
+            "/desarrollador/angular/rf-00000000000000000000": offer_page(reference), "/enviar.php": {"status": 302, "headers": {"location": "/profesionales/segui.php"}}}
+    code, out = cli.run(*args, http=http)
+    assert code == 0 and out["data"]["status"] == "sent" and len(cli.sent()) == 1, out
+    page = "/profesionales/notificaciones.php"
+    code, out = cli.run("marcar-notificaciones-leidas", http={page: {"status": 302, "headers": {"location": "notificaciones.php"}}})
+    assert out["outcome"] == "preview" and cli.requests == []  # without --confirm nothing goes out
+    code, out = cli.run("marcar-notificaciones-leidas", "--confirm", http={page: {"status": 302, "headers": {"location": "notificaciones.php"}}})
+    assert code == 0 and out["data"]["transmitted"] is True and out["data"]["redirected_to"] == "notificaciones.php" and [r["path"] for r in cli.requests] == [page]

@@ -177,12 +177,13 @@ class Browser:
         self.nothing_newer = not renew_from_chrome(jar_file(), chrome_profile(), DOMAIN)
         return not self.nothing_newer
 
-    def read(self, path, account=False, signature=None, update_body=None, application_write=False, allow_redirect=False):
+    def read(self, path, account=False, signature=None, update_body=None, application_write=False, allow_redirect=False, write_get=False):
         url = Url(path, ORIGIN + "/")
         if url.origin != ORIGIN or (url.pathname in ("/validacion_enviar.php", "/enviar.php") and not (application_write and url.pathname == "/enviar.php" and update_body is not None)):
             raise CliError(2, "The registration route may submit an application even on GET. It is blocked.")
         catalog = url.pathname == "/_ajax/select_ajax.php"
-        probe = Probe(url, self.public_read, account, signature, allow_redirect, update_body is not None, catalog)
+        writing = update_body is not None or write_get  # a write answers with a redirect to the page it came from
+        probe = Probe(url, self.public_read, account, signature, allow_redirect, writing, catalog)
         self.site.classify = probe.classify
         headers, body = headers_for(update_body is not None, catalog), None
         if update_body is not None:
@@ -204,7 +205,7 @@ class Browser:
                 error.write_unknown = True
                 raise error from None
             raise CliError(4, "The Tecnoempleo request failed on the network.", None, "Check your network, then retry the read.") from None
-        if 300 <= reply.status < 400 and reply.status != 304 and (update_body is not None or probe.suggestion):
+        if 300 <= reply.status < 400 and reply.status != 304 and (writing or probe.suggestion):
             return {"redirected": True, "redirect": {"statusCode": reply.status, "headers": reply.headers}}
         if reply.status != 200:
             error = CliError(4, "Tecnoempleo returned an unexpected response.", reply.status)
@@ -220,6 +221,12 @@ class Browser:
         if Url(path, ORIGIN).pathname != "/enviar.php" or names.count("enviar") != 1 or not dict(pairs).get("enviar"):
             raise CliError(2, "Expected the native final application POST.")
         return self.read(path, update_body=body, application_write=True)
+
+    def send_form(self, path, body, routes, account=True):
+        """The one POST of a `--confirm` write: only a candidate form route of the manifest, once, never repeated (a lost answer is write_unknown)."""
+        if Url(path, ORIGIN).pathname not in routes:
+            raise CliError(2, "Not a candidate form route; nothing was sent.")
+        return self.read(path, update_body=body, application_write=True, account=account)
 
     def search_help(self, body):
         pairs = form_parse(body)

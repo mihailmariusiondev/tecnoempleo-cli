@@ -68,16 +68,16 @@ Mensajes y avisos:
       Which companies viewed my CV.
   mis-alertas [--param NAME=VALUE ...]
       Read my job alerts.
-  guardar-alertas [--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]
-      Preview changing the job alerts (--dry-run only; never sent).
+  guardar-alertas [--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run | --confirm]
+      Preview changing the job alerts, or with --confirm send --fields once and read them back.
 
 CV y cuenta:
   mis-cvs [--cv N]
       Read the CV (--cv N or TECNOEMPLEO_CV_ID) and its editors: one entry per section with its open/add urls and one url per existing item (id).
   ver-cv-en-texto [--url URL | --cv N]
       Read the free-text CV editor.
-  guardar-cv-en-texto [--url URL | --cv N] [--fields FILE] [--submit NAME] [--live-form] [--dry-run]
-      Preview changing the free-text CV (--fields FILE, --dry-run only; never sent).
+  guardar-cv-en-texto [--url URL | --cv N] [--fields FILE] [--submit NAME] [--live-form] [--dry-run | --confirm]
+      Preview changing the free-text CV (--fields FILE), or with --confirm send it once and read it back.
   ver-experiencia [--url URL | --cv N]
       Read the work-experience editor of the CV.
   ver-tecnologias [--url URL | --cv N]
@@ -99,7 +99,7 @@ Setup:
   drift [--live]
       Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures.
 
-Writes preview by default; --dry-run is explicit preview. Only apply can submit a change, with --send after approval.
+Writes preview by default; --dry-run is explicit preview. A CV editor or account form (guardar-*, anadir-*, crear-cv, mover-candidaturas...) is sent once with --confirm and --fields, then read back; apply sends with --send. Never sent: the questionnaire answer, e-mail and password change, account closure, spontaneous CV and the registration routes.
 A missing or rejected session is re-read once from the owner Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the owner Chrome.
 Output is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.
 
