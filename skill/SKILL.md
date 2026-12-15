@@ -1,6 +1,6 @@
 ---
 name: tecnoempleo-cli
-description: Use Tecnoempleo’s candidate task commands to search offers, inspect applications and employer messages, read or preview CV forms, and prepare an application for the user. Start from `tecnoempleo --help`.
+description: "Use for any Tecnoempleo task: search IT offers, read applications and employer messages, read or preview CV changes, prepare an application (oferta, candidatura, CV). The tecnoempleo CLI does it with no browser, so never open tecnoempleo.com in Chrome for these."
 ---
 
 # Tecnoempleo CLI
@@ -129,3 +129,10 @@ Use the links below to inspect the JSON contract before consuming a command. Exa
 - [`mapa-del-sitio`](../fixtures/outputs/mapa-del-sitio.json)
 - [`acceso-candidatos`](../fixtures/outputs/acceso-candidatos.json)
 - [`alta-de-candidatos`](../fixtures/outputs/alta-de-candidatos.json)
+
+## Traps
+
+- Pipes: `set -o pipefail` first, or the exit code you see is the pipe's, not the CLI's. Never `| head -c N` on JSON (it cuts the envelope mid-object): use `--json | jq '...'` or the limit flag (`--limit N`).
+- Exit codes: 0 ok or preview, 1 local failure, 2 usage (fix the arguments), 3 not logged in or session expired, 4 upstream failed or response drift (`write_unverified`: a write may have landed, read it back, never resend), 5 blocked or cool-down (stop and report, never loop). Read `ok`, `outcome`, `exit_code` and the `next_step` hint of the JSON envelope, not the message text.
+- Commands have Spanish names: `tecnoempleo buscar-ofertas angular --filter en_remoto=1 --limit 10`, `tecnoempleo ver-oferta OFFER_URL`, `tecnoempleo mis-candidaturas`, `tecnoempleo mensajes-con-empresas`. Filters are NAME=VALUE (`tecnoempleo buscar-empleo` lists the codes), not flags. A bad command only says "Unknown command": read `tecnoempleo --help`.
+- Writes use their own word, not `--confirm`: `tecnoempleo apply OFFER_URL --form-file FILE --dry-run` previews, `--send` sends (only an approved text); the CV, alert and questionnaire commands are `--dry-run` only.
