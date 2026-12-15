@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A mistyped command or flag is a usage envelope (exit 2) that names the bad word and puts the corrected full command in `next_step` (`Did you mean \`tecnoempleo doctor --live\`?`), else the `--help` to run. `cli-session` pin bumped for its `hint()`.
+
 - `--confirm` on every CV editor and account form command (`guardar-*`, `anadir-*`, `crear-cv`, `mover-candidaturas`, ...): reads the live form, puts `--fields` in, POSTs it once (never repeated) and reads the page back; a value that does not read back is exit 4 `write_unverified`. `marcar-notificaciones-leidas --confirm` sends its one GET. `apply --confirm` is an alias of `--send`. Proven on a test account: CV text, cover letter, newsletter. New `docs/COVERAGE.md` (generated table of every site feature and its command; what is never sent and why).
 
 - `drift --live` no longer fails on new `core.min.js` bytes alone: the file is a vendor theme script that changes while the `data-ajax-url-self-populate` handling the CLI relies on stays; only a non-200 answer or a missing literal is drift. The pinned hash is refreshed.

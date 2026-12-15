@@ -73,6 +73,17 @@ def test_usage_error_envelope_and_abbreviated_flags_rejected(cli):
         assert {"code", "message", "retryable", "write_happened", "next_step"} <= set(out["error"])
 
 
+@pytest.mark.parametrize("args, word, fix", [
+    (["doctr"], "doctr", "Did you mean `tecnoempleo doctor`?"),
+    (["doctor", "--liev"], "--liev", "Did you mean `tecnoempleo doctor --live`?"),
+    (["apply", OFFER, "--form-file", "x", "--sen"], "--sen", "Did you mean `tecnoempleo apply %s --form-file x --send`?" % OFFER),
+    (["doctor", "--zzz"], "--zzz", "Run `tecnoempleo doctor --help`."),
+])
+def test_usage_errors_name_the_fix(cli, args, word, fix):
+    code, out = cli.run(*args)
+    assert code == 2 and word in out["error"]["message"] and out["error"]["next_step"] == fix and cli.requests == []
+
+
 def test_session_error_without_a_cookie_file_and_a_missing_cv_id_is_a_usage_error(cli):
     code, out = cli.run("mi-cuenta")
     assert code == 3 and out["outcome"] == "session"

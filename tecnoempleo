@@ -1,10 +1,11 @@
 #!/usr/bin/env -S uv run --quiet --script
 # /// script
 # requires-python = ">=3.11.5"
-# dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve>=4.0", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@7f672d1aabef95627cdc16aac9e3f71e8c89bfa7"]
+# dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve>=4.0", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@648fbcbd7c0f90996d227f38a3bb8a5031e7fde8"]
 # ///
 """Tecnoempleo candidate CLI over plain HTTP with the session of the owner Chrome profile (no browser, no sign-in): job search, applications, messages, CV forms."""
 
+import argparse
 import hashlib
 import json
 import math
@@ -20,6 +21,7 @@ from urllib.parse import quote
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # pages.py, transport.py... sit next to this file (repo root or installed package)
 import selftest  # noqa: E402
 import transport  # noqa: E402
+from cli_session.cli import hint  # noqa: E402
 from pages import ORIGIN, Url, form_encode, trim  # noqa: E402
 from response_schema import response_drift  # noqa: E402
 from transport import CliError, browser_session, setting  # noqa: E402
@@ -1024,7 +1026,26 @@ def parse_args(args, spec):
     return values, positionals
 
 
+def bad_flag(command, flag, argv):
+    return CliError(2, f"{command} takes only --live, not {flag}.", next_step=usage_hint(argv, f"unrecognized arguments: {flag}"))
+
+
+def usage_hint(argv, message):
+    """next_step of a usage error: cli_session's hint() over a throwaway parser that holds this CLI's commands and flags (the real parsing is parse_args above)."""
+    shape = argparse.ArgumentParser(prog="tecnoempleo", add_help=False)
+    commands = shape.add_subparsers()
+    flags = {"doctor": ["live"], "selftest": ["live"], "drift": ["live"], "auth": ["cookie-file"]}
+    for name, entry in NATIVE.items():
+        flags[name] = NATIVE_SPECS[entry["handler"]][1] if entry["handler"] in NATIVE_SPECS else OPTIONS.get(entry["handler"], {})
+    for name, names in flags.items():
+        sub = commands.add_parser(name, add_help=False)
+        for flag in names:
+            sub.add_argument("--" + flag)
+    return hint(shape, argv, message)
+
+
 def run(argv):
+    full = list(argv)
     if argv[:1] == ["api"]:
         argv = argv[1:]
         if not argv or argv[0] in HELP_FLAGS:
@@ -1037,7 +1058,7 @@ def run(argv):
         if any(x in HELP_FLAGS for x in args):
             return print("Usage: tecnoempleo doctor [--live]\n\nOffline self-check. JSON output by default. No network.\n  --live  Also read the account page once over HTTP (one GET; never signs in or retries).")
         if any(x != "--live" for x in args):
-            raise usage("doctor takes only --live.")
+            raise bad_flag("doctor", next(x for x in args if x != "--live"), full)
         return success(doctor(live))
     if command == "auth":
         operation, *rest = args or [None]
@@ -1067,7 +1088,7 @@ def run(argv):
         if any(x in HELP_FLAGS for x in args):
             return print("Usage: tecnoempleo selftest [--live]\n\nOffline replay of task fixtures. --live runs safe task reads, paced, without re-login. Add --json for the result envelope.")
         if any(x != "--live" for x in args):
-            raise usage("selftest takes only --live.")
+            raise bad_flag("selftest", next(x for x in args if x != "--live"), full)
         result = selftest.run_selftest([name for name in TASK_HELP if NATIVE[name]["classification"] == "read"], NATIVE, live, Path(__file__).resolve())
         if "--json" in sys.argv:
             if result["failures"]:
@@ -1081,18 +1102,19 @@ def run(argv):
         if any(x in HELP_FLAGS for x in args):
             return print("Usage: tecnoempleo drift [--live]\n\nOffline: fixtures and handlers of fixtures/manifest.json. --live: re-fetch the pinned public assets and check their literals.")
         if any(x != "--live" for x in args):
-            raise usage("drift takes only --live.")
+            raise bad_flag("drift", next(x for x in args if x != "--live"), full)
         return success(drift(live))
     if command not in NATIVE:
-        raise usage("Unknown command. Use --help.")
+        raise CliError(2, f"Unknown command {command!r}. Use --help.",
+                       next_step=usage_hint(full, f"invalid choice: '{command}' (choose from {', '.join(['doctor', 'selftest', 'drift', 'auth', *NATIVE])})"))
     if any(x in HELP_FLAGS for x in args):
         return print(help_text(command))
     entry = NATIVE[command]
     spec = NATIVE_SPECS[entry["handler"]][1] if entry["handler"] in NATIVE_SPECS else OPTIONS.get(entry["handler"], {})
     try:
         values, positionals = parse_args(args, spec)
-    except ValueError:
-        raise usage("Invalid command arguments. Use command --help.") from None
+    except ValueError as bad:
+        raise CliError(2, f"Invalid command arguments, not {bad.args[0]}. Use command --help.", next_step=usage_hint(full, f"unrecognized arguments: {bad.args[0]}")) from None
     required = entry["handler"] in ("offer", "apply", "application", "technology", "company", "help-search", "registration-preview", "registration-view", "offer-preview")
     if len(positionals) > int(required or entry["handler"] == "search") or required and len(positionals) != 1:
         raise usage("Incorrect number of arguments.")
