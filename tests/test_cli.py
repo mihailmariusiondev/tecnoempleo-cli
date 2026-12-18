@@ -454,6 +454,14 @@ def test_chrome_profile_a_rejected_session_is_replaced_from_the_profile_and_the_
     assert "PHPSESSID=fake-session" in cli.requests[0]["cookie"] and "PHPSESSID=newer" in cli.requests[1]["cookie"]
 
 
+def test_a_session_id_the_server_does_not_know_yet_is_the_ecuenta_handshake_read_again_with_the_issued_id_not_the_profile_copy(cli):
+    cli.login()
+    replies = iter([{"status": 302, "headers": {"location": "segui.php?ecuenta=2"}, "setCookie": ["PHPSESSID=issued; Path=/"]}, {"body": ACCOUNT}])
+    code, out = cli.run("mis-candidaturas", profile=cli.chrome_profile(session="newer"), http={"/profesionales/segui.php": lambda: next(replies)})
+    assert code == 0, out
+    assert len(cli.requests) == 2 and "PHPSESSID=issued" in cli.requests[1]["cookie"] and "newer" not in cli.requests[1]["cookie"]
+
+
 def test_chrome_profile_with_no_signed_in_session_is_exit_3_with_the_open_chrome_step_and_no_request(cli, tmp_path):
     (tmp_path / "empty-profile").mkdir()
     code, out = cli.run("mis-candidaturas", profile=tmp_path / "empty-profile")

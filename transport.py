@@ -127,7 +127,7 @@ class Probe:
     def __init__(self, url, public_read, account, signature, allow_redirect, writing, catalog):
         self.url, self.public_read, self.account, self.signature = url, public_read, account, signature
         self.allow_redirect, self.writing, self.catalog = allow_redirect, writing, catalog
-        self.page, self.unclassified, self.suggestion = None, False, False
+        self.page, self.unclassified, self.suggestion, self.handshake = None, False, False, False
 
     def redirect_to(self, reply):
         location = reply.headers.get("location")
@@ -154,6 +154,9 @@ class Probe:
         self.suggestion = bool(self.allow_redirect and target and target.origin == ORIGIN and target.pathname == self.url.pathname and suggested and suggested != self.url.get("te"))
         if redirected and (self.writing or self.suggestion):
             return "ok"
+        # A session cookie the server does not know yet is answered with a redirect to the same page plus `ecuenta=`: the one that carries the new
+        # session id, already signed in by te_sesion_token. A dead token goes to /finsesion.php instead.
+        self.handshake = bool(redirected and not self.public_read and target and target.origin == ORIGIN and target.pathname == self.url.pathname and target.get("ecuenta"))
         if not self.public_read and (redirected or status == 401 or (status == 200 and self.account and not self.page["authenticated"]
                                                                    and not (self.signature and self.signature(self.page)))):
             return "logged_out"
@@ -166,6 +169,7 @@ class Browser:
     def __init__(self, public_read=False):
         self.public_read = public_read
         self.renewed = self.nothing_newer = self.no_session = False
+        self.probe = None
         self.site = Session(pacer(), jar_file(), chrome_profile(), load=load_jar, renew=self.renew)
 
     def renew(self):
@@ -173,6 +177,8 @@ class Browser:
         if self.renewed:
             return False
         self.renewed = True
+        if self.probe.handshake:  # the jar already holds the new session id; Chrome's file copy of it is dead
+            return True
         self.no_session = not any(c["name"] == "te_sesion_token" for c in chrome_jar.chrome_cookies(chrome_profile(), DOMAIN))
         self.nothing_newer = not renew_from_chrome(jar_file(), chrome_profile(), DOMAIN)
         return not self.nothing_newer
@@ -184,7 +190,7 @@ class Browser:
         catalog = url.pathname == "/_ajax/select_ajax.php"
         writing = update_body is not None or write_get  # a write answers with a redirect to the page it came from
         probe = Probe(url, self.public_read, account, signature, allow_redirect, writing, catalog)
-        self.site.classify = probe.classify
+        self.site.classify, self.probe = probe.classify, probe
         headers, body = headers_for(update_body is not None, catalog), None
         if update_body is not None:
             headers["Content-Type"], body = post_body(update_body)

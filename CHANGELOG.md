@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A session id the server does not know yet (none in the jar, or the dead copy from the Chrome profile) is answered with a 302 to the same page plus `?ecuenta=2` that signs the new id in with `te_sesion_token`; it was read as an expired session (exit 3, `doctor --live` failing right after a sign-in). The read now repeats once with the id the server issued, without replacing it from the profile. A dead token still goes to `/finsesion.php` and stays exit 3.
+
 - A mistyped command or flag is a usage envelope (exit 2) that names the bad word and puts the corrected full command in `next_step` (`Did you mean \`tecnoempleo doctor --live\`?`), else the `--help` to run. `cli-session` pin bumped for its `hint()`.
 
 - `--confirm` on every CV editor and account form command (`guardar-*`, `anadir-*`, `crear-cv`, `mover-candidaturas`, ...): reads the live form, puts `--fields` in, POSTs it once (never repeated) and reads the page back; a value that does not read back is exit 4 `write_unverified`. `marcar-notificaciones-leidas --confirm` sends its one GET. `apply --confirm` is an alias of `--send`. Proven on a test account: CV text, cover letter, newsletter. New `docs/COVERAGE.md` (generated table of every site feature and its command; what is never sent and why).
