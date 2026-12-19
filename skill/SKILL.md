@@ -1,6 +1,6 @@
 ---
 name: tecnoempleo-cli
-description: "Use for any Tecnoempleo task: search IT offers, read applications and employer messages, read or preview CV changes, prepare an application (oferta, candidatura, CV). The tecnoempleo CLI does it with no browser, so never open tecnoempleo.com in Chrome for these."
+description: "Tecnoempleo via the tecnoempleo CLI: search IT offers, applications, employer messages, CV (oferta, candidatura)."
 ---
 
 # Tecnoempleo CLI
