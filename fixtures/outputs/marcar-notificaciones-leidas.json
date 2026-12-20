@@ -1,0 +1,24 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "GET",
+    "path": "/profesionales/notificaciones.php?cmd=leido_todo",
+    "query_keys": [
+      "cmd"
+    ]
+  },
+  "evidencia": "marcar-notificaciones-leidas.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "path": "/profesionales/notificaciones.php?cmd=leido_todo",
+      "method": "GET",
+      "dry_run": true,
+      "transmitted": false
+    },
+    "error": null
+  }
+}

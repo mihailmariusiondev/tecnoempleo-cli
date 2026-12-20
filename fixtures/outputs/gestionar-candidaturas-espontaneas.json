@@ -1,0 +1,50 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/verenvios.php",
+    "field_names": [
+      "ordenar"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/verenvios.php",
+        "fields": [
+          {
+            "name": "ordenar",
+            "type": "hidden"
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/profesionales/verenvios.php",
+        "fields": []
+      }
+    ]
+  },
+  "evidencia": "gestionar-candidaturas-espontaneas.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/verenvios.php",
+        "method": "POST",
+        "fields": [
+          [
+            "ordenar",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

@@ -1,0 +1,75 @@
+{
+ "command": [
+  "buscar-ofertas",
+  "angular"
+ ],
+ "path": "/ofertas-trabajo/",
+ "data": {
+  "items": [
+   {
+    "reference": "aaaaaaaaaaaaaaaaaaaa",
+    "title": "Dev A",
+    "company": "Emp A",
+    "company_url": "https://www.tecnoempleo.com/empresa/re-5",
+    "date": "01/11/2026",
+    "location": "Madrid",
+    "role": "Frontend",
+    "salary": "40.000 € brutos",
+    "applied": true,
+    "url": "https://www.tecnoempleo.com/dev/angular/rf-aaaaaaaaaaaaaaaaaaaa",
+    "remote": false
+   },
+   {
+    "reference": "bbbbbbbbbbbbbbbbbbbb",
+    "title": "Dev & B",
+    "company": "Emp B",
+    "date": "02/11/2026",
+    "location": "100% remoto",
+    "role": "Fullstack",
+    "salary": "30 €",
+    "applied": false,
+    "url": "https://www.tecnoempleo.com/dev/vue/rf-bbbbbbbbbbbbbbbbbbbb",
+    "remote": true
+   },
+   {
+    "reference": "cccccccccccccccccccc",
+    "title": "C",
+    "company": "Emp C",
+    "company_url": "https://www.tecnoempleo.com/empresa/re-9",
+    "date": "03/11/2026",
+    "location": "Sevilla",
+    "role": "Backend",
+    "salary": null,
+    "applied": false,
+    "url": "https://www.tecnoempleo.com/dev/c/rf-cccccccccccccccccccc",
+    "remote": false
+   }
+  ],
+  "items_on_page": 3,
+  "total": 12,
+  "next_url": "/ofertas-trabajo/?pagina=2",
+  "path": "/ofertas-trabajo/",
+  "http": 200,
+  "title": "Ofertas",
+  "headings": [
+   "12 Ofertas de empleo remoto",
+   "Dev A",
+   "Dev & B",
+   "C",
+   "1 Ofertas por resultado"
+  ],
+  "text": "12 Ofertas de empleo remoto\nDev A\nEmp A\n01/11/2026\nMadrid\nFrontend\n40.000 € brutos\notraInscrito\nDev & B\nEmp B\n02/11/2026\n100% remoto\nFullstackoculto\n30 €\nC\nEmp C03/11/2026\nSevilla\nBackend\n1\n1\n2\n1 Ofertas por resultado"
+ },
+ "warnings": [
+  {
+   "code": "drift",
+   "command": "buscar-ofertas",
+   "field": "data.items[1].company_url"
+  },
+  {
+   "code": "drift",
+   "command": "buscar-ofertas",
+   "field": "data.items[2].salary"
+  }
+ ]
+}

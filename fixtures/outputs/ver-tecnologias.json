@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/ajax_controller/modal_tecnologias.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "editors": [
+      {
+        "url": "/profesionales/ajax_controller/modal_tecnologias.php?idversion_curri=%5Bredactado%5D&idtecno=%5Bredactado%5D&cmd_accion=%5Bredactado%5D",
+        "label": "[redactado]"
+      },
+      {
+        "url": "/profesionales/ajax_controller/modal_tecnologias.php?idversion_curri=%5Bredactado%5D&idtecno=%5Bredactado%5D&cmd_accion=%5Bredactado%5D&lang=%5Bredactado%5D",
+        "label": "[redactado]"
+      },
+      {
+        "url": "/profesionales/ajax_controller/modal_tecnologias.php?idversion_curri=%5Bredactado%5D&idtecno=%5Bredactado%5D&cmd_accion=%5Bredactado%5D&lang=%5Bredactado%5D",
+        "label": "[redactado]"
+      }
+    ],
+    "unresolved_catalogs": [],
+    "forms": [
+      {
+        "id": "[redactado]",
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "idtecno",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "tecno",
+            "type": "text",
+            "label": "",
+            "required": true,
+            "maximum": 45,
+            "value": "[redactado]"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

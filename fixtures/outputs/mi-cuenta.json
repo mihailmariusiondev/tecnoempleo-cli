@@ -1,0 +1,65 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/candidat.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/candidat.php",
+        "fields": [
+          {
+            "name": "crear_cv",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": true
+            }
+          },
+          {
+            "name": "crear_cv",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": false
+            }
+          },
+          {
+            "name": "crear_cv_base",
+            "type": "select-one",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "options": [
+              {
+                "value": "",
+                "label": "[redactado]",
+                "selected": true
+              },
+              {
+                "value": "[redactado]",
+                "label": "[redactado]",
+                "selected": false
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

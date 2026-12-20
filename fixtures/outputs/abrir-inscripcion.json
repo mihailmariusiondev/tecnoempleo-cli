@@ -1,0 +1,26 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "GET",
+    "path": "/enviar.php",
+    "query_keys": [
+      "nue_fin",
+      "refer",
+      "TK"
+    ]
+  },
+  "evidencia": "enviar-get.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "ok",
+    "exit_code": 0,
+    "data": {
+      "method": "GET",
+      "path": "/enviar.php",
+      "dry_run": true,
+      "transmitted": false
+    },
+    "error": null
+  }
+}

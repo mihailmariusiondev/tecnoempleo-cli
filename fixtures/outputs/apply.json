@@ -1,0 +1,46 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/enviar.php?refer=[redactado]&TK=%3Credacted%3E",
+    "encoding": "multipart/form-data",
+    "fields": [
+      [
+        "idversion_curri_enviar",
+        "100000"
+      ],
+      [
+        "select_cartas",
+        "no_carta"
+      ],
+      [
+        "comentarios",
+        ""
+      ],
+      [
+        "plantilla_titulo",
+        ""
+      ],
+      [
+        "enviar",
+        "Enviar Cv a esta Oferta"
+      ]
+    ],
+    "body": null
+  },
+  "evidencia": "enviar.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "ok",
+    "exit_code": 0,
+    "data": {
+      "offer": "[redactado]",
+      "reference": "[redactado]",
+      "status": "sent",
+      "verified": true
+    },
+    "error": null
+  },
+  "evidencia_formulario": "enviar-form.json"
+}

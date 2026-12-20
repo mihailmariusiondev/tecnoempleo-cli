@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/newsletter.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/newsletter.php",
+        "fields": [
+          {
+            "name": "newsletter",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": false
+            }
+          },
+          {
+            "name": "newsletter",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": true
+            }
+          },
+          {
+            "name": "agente",
+            "type": "radio",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

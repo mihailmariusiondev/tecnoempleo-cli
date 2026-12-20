@@ -1,0 +1,34 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/imper.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/imper.php",
+      "fields": [
+        {
+          "name": "impe",
+          "type": "radio"
+        },
+        {
+          "name": "impe",
+          "type": "radio"
+        },
+        {
+          "name": "impe",
+          "type": "radio"
+        },
+        {
+          "name": "boton",
+          "type": "submit"
+        }
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "guardar-permisos-de-impresion": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

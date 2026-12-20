@@ -1,0 +1,11 @@
+{
+  "capture": "native_link_only",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/profesionales/parseado-datos-linkedin.php",
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "importar-datos-de-linkedin": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

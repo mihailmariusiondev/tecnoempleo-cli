@@ -1,0 +1,21 @@
+{
+  "capture": "live_endpoint_response_redacted",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/profesionales/segui.php?accion=cmd_cargar_comentario",
+  "observed_on": "/profesionales/segui.php",
+  "query_keys": [
+    "accion",
+    "refer"
+  ],
+  "http": 200,
+  "heading_count": 3,
+  "returned_keys": [
+    "path",
+    "http",
+    "title",
+    "headings",
+    "text",
+    "forms"
+  ]
+}

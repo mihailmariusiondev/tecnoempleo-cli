@@ -1,0 +1,76 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/segui.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/segui.php",
+        "fields": [
+          {
+            "name": "accion",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "valcarta",
+            "type": "textarea",
+            "label": "",
+            "required": false,
+            "maximum": 4000
+          },
+          {
+            "name": "",
+            "type": "submit",
+            "label": "",
+            "required": false,
+            "maximum": null
+          }
+        ]
+      },
+      {
+        "path": "/profesionales/segui.php",
+        "fields": [
+          {
+            "name": "carpetaorigen",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "cambiar",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "allbox",
+            "type": "checkbox",
+            "label": "",
+            "required": false,
+            "maximum": null,
+            "choice": {
+              "value": "[redactado]",
+              "checked": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

@@ -1,0 +1,113 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/curriculum.php",
+    "query_keys": [
+      "idversion_curri"
+    ],
+    "field_names": [
+      "idioma_nuevo_cv",
+      "cmd_cambiar_idioma_cv",
+      "idversion_curri",
+      "cmd_cambiar_nombre_cv",
+      "idversion_curri_post",
+      "nombre_nuevo_cv"
+    ],
+    "formularios_observados": [
+      {
+        "id": null,
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/curriculum.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "idioma_nuevo_cv",
+            "type": "hidden"
+          },
+          {
+            "name": "cmd_cambiar_idioma_cv",
+            "type": "hidden"
+          },
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "",
+            "type": "submit"
+          }
+        ]
+      },
+      {
+        "id": null,
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/curriculum.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "cmd_cambiar_nombre_cv",
+            "type": "hidden"
+          },
+          {
+            "name": "idversion_curri_post",
+            "type": "hidden"
+          },
+          {
+            "name": "nombre_nuevo_cv",
+            "type": "text"
+          },
+          {
+            "name": "",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "curriculum.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/curriculum.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idioma_nuevo_cv",
+            "[redactado]"
+          ],
+          [
+            "cmd_cambiar_idioma_cv",
+            "[redactado]"
+          ],
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "cmd_cambiar_nombre_cv",
+            "[redactado]"
+          ],
+          [
+            "idversion_curri_post",
+            "[redactado]"
+          ],
+          [
+            "nombre_nuevo_cv",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

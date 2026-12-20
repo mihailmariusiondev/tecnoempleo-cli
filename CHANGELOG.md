@@ -1,0 +1,41 @@
+# Changelog
+
+## Unreleased
+
+- A session id the server does not know yet (none in the jar, or the dead copy from the Chrome profile) is answered with a 302 to the same page plus `?ecuenta=2` that signs the new id in with `te_sesion_token`; it was read as an expired session (exit 3, `doctor --live` failing right after a sign-in). The read now repeats once with the id the server issued, without replacing it from the profile. A dead token still goes to `/finsesion.php` and stays exit 3.
+
+- A mistyped command or flag is a usage envelope (exit 2) that names the bad word and puts the corrected full command in `next_step` (`Did you mean \`tecnoempleo doctor --live\`?`), else the `--help` to run. `cli-session` pin bumped for its `hint()`.
+
+- `--confirm` on every CV editor and account form command (`guardar-*`, `anadir-*`, `crear-cv`, `mover-candidaturas`, ...): reads the live form, puts `--fields` in, POSTs it once (never repeated) and reads the page back; a value that does not read back is exit 4 `write_unverified`. `marcar-notificaciones-leidas --confirm` sends its one GET. `apply --confirm` is an alias of `--send`. New `docs/COVERAGE.md` (generated table of every site feature and its command; what is never sent and why).
+
+- `drift --live` no longer fails on new `core.min.js` bytes alone: the file is a vendor theme script that changes while the `data-ajax-url-self-populate` handling the CLI relies on stays; only a non-200 answer or a missing literal is drift. The pinned hash is refreshed.
+- Rewritten in Python on the shared `cli-session` library: Chrome-profile cookies and User-Agent, the one renewal of a refused session, pacing and cool-down. Same commands, flags, JSON envelope and exit codes. Pages are parsed with BeautifulSoup and html5lib instead of jsdom. Needs `uv` and Python 3.11.5+ instead of Node 22.13+. Changes you can see: the cool-down and pacing live in one `rate` file under `${XDG_STATE_HOME:-~/.local/state}/tecnoempleo-cli/` (it survives a reboot; `tecnoempleo.lock`, `.backoff` and `.last-read` under `XDG_RUNTIME_DIR` are gone); a stop without `Retry-After` cools down for an hour instead of a minute; a second command waits for the first instead of failing with exit 5 after 45 s; the cookie jar is a plain list (a jar the Node version wrote is re-read from the Chrome profile once); `doctor` reports `python` and `state.state_file` instead of `node` and `state.runtime_prefix`/`lock_file_present`; the human table of `selftest` (without `--json`) is plain text. `scripts/differential.py` is dropped: it needed a browser tab.
+- The session is copied by the CLI itself from the user's Chrome profile files (its Tecnoempleo cookies, that Chrome's User-Agent) when the jar is missing or rejected; no browser, no CDP. `auth login` without arguments does it on demand; the exit 3 next step is now to open Tecnoempleo once in the user's Chrome. Needs Node 22.13+.
+- Deleted the Chrome transport. Every request, reads and writes (`apply --send`, the help search), is now plain HTTP with the cookie jar of `tecnoempleo auth login --cookie-file` (jsdom parses the real pages); no browser runs, ever. An expired session reports why it cannot renew by itself (the login page needs a browser) instead of driving Chrome's autofill. Removed: `auth login --from-chrome`, `--no-relogin`, `TECNOEMPLEO_CDP_PORT`/`TECNOEMPLEO_CDP_TAB`, `apply --form-out` (capturing the final application form needed the registration GET itself, which can register the application — there is no safe HTTP replacement; use a previously saved `--form-file`). `abrir-inscripcion` (`GET /enviar.php`) is now always blocked offline, consistent with its sibling registration route. New runtime dependency: jsdom.
+
+- Add `selftest` for offline response replay and paced live checking of candidate read tasks.
+- `mis-candidaturas`: archived and external applications show no status badge, so `status` is optional (null) instead of drift on pages that hold one; «Leído:» is no longer taken as a status; the last card of a page ends at the «Resultado:» footer instead of swallowing the certificate text. `mensajes-con-empresas` no longer warns on the empty inbox.
+- Return optional response drift as structured warnings by default. Required field drift exits 4 with the command and field, including in selftest rows.
+- Skip candidate session renewal for public reads. Stop on challenge redirects with exit 5 and a saved cooldown.
+- Accept a saved native questionnaire form for an offline field-level preview.
+- Add optional company URLs to search items and offer details when the site provides company links. Allow a read to target a dedicated Chrome tab.
+
+- Command audit: no commands removed. All 29 task/setup commands and 78 advanced commands are discoverable through native help.
+- Breaking preview behavior: write commands preview offline by default, with or without `--dry-run`. Use `--live-form` for the previous current-form behavior of CV, questionnaire and registration previews. Application submission still requires `--send`.
+
+- `--no-relogin`: an expired session fails with exit 3 instead of the Chrome autofill login (default unchanged).
+- `mensajes-con-empresas` returns `items` and `count` next to the page text.
+- `mis-cvs` `editors`: one entry per CV section (`editor`, `urls`, `items` with ids) instead of 68 links with repeated labels.
+- `buscar-ofertas` help says Tecnoempleo has no salary filter.
+- Eval: 3 new tasks plus 1 known-uncovered row (withdraw an application: the portal has no withdraw action); 97.7 % against 90.7 % for the 1.1.0 help.
+
+## 1.1.0 (2026-11-29)
+
+- Task layer: `tecnoempleo --help` lists only 27 task commands (plus `doctor` and `drift`) grouped by job-hunt task, each with a task description and its arguments. No new route: the task layer is a curated set of existing commands, and none of them reaches the registration routes (`apply` still needs a saved or loaded form and posts only with `--send`).
+- `tecnoempleo api --help` lists the endpoint layer; `tecnoempleo api COMMAND` and the old `tecnoempleo COMMAND` run the same command.
+- Agent eval (`evals/`): 40 tasks, 97.5 % with the task layer against 50.0 % with the old help.
+- MIT licence, security policy.
+
+## 1.0.0 (2026-11-28)
+
+- First packaged release: named commands for the observed candidate endpoints, envelope v2 and the family exit table, previews before every write, `doctor`, `drift`, offline test suite.

@@ -1,0 +1,26 @@
+{
+  "capture": "live_chrome_document",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/buscar-trabajo/encontrar-trabajo.php",
+  "http": 200,
+  "authenticated": true,
+  "forms": [
+    {
+      "method": "GET",
+      "path": "/ofertas-trabajo/",
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "path": "/profesionales/candidat.php",
+      "query_keys": []
+    }
+  ]
+}

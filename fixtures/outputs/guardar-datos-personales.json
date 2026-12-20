@@ -1,0 +1,270 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/ajax_controller/modal_datos_personales.php",
+    "query_keys": [
+      "idversion_curri",
+      "cmd_accion"
+    ],
+    "field_names": [
+      "idversion_curri",
+      "impe",
+      "cnombre",
+      "dianacimiento",
+      "mesnacimiento",
+      "anonacimiento",
+      "ocultnac",
+      "capellidos",
+      "dni",
+      "tfno1",
+      "tfno2",
+      "hora",
+      "cdireccion",
+      "cpostal",
+      "cpais",
+      "cpoblacion",
+      "cdireccion2",
+      "cpostal2",
+      "cpais2",
+      "cpoblacion2",
+      "nacionalidad[]",
+      "permisos_trabajo[]",
+      "guardar_datos_personales"
+    ],
+    "formularios_observados": [
+      {
+        "id": "form_datos_personales",
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/ajax_controller/modal_datos_personales.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "impe",
+            "type": "hidden"
+          },
+          {
+            "name": "cnombre",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "dianacimiento",
+            "type": "select-one",
+            "required": true,
+            "options": 32
+          },
+          {
+            "name": "mesnacimiento",
+            "type": "select-one",
+            "required": true,
+            "options": 13
+          },
+          {
+            "name": "anonacimiento",
+            "type": "select-one",
+            "required": true,
+            "options": 77
+          },
+          {
+            "name": "ocultnac",
+            "type": "checkbox"
+          },
+          {
+            "name": "capellidos",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "dni",
+            "type": "text"
+          },
+          {
+            "name": "tfno1",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tfno2",
+            "type": "text"
+          },
+          {
+            "name": "hora",
+            "type": "select-one",
+            "options": 5
+          },
+          {
+            "name": "cdireccion",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "cpostal",
+            "type": "text",
+            "required": true,
+            "maximum": 6
+          },
+          {
+            "name": "cpais",
+            "type": "select-one",
+            "required": true,
+            "options": 1
+          },
+          {
+            "name": "cpoblacion",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "cdireccion2",
+            "type": "text"
+          },
+          {
+            "name": "cpostal2",
+            "type": "text",
+            "maximum": 6
+          },
+          {
+            "name": "cpais2",
+            "type": "select-one",
+            "options": 1
+          },
+          {
+            "name": "cpoblacion2",
+            "type": "text"
+          },
+          {
+            "name": "nacionalidad[]",
+            "type": "select-multiple",
+            "options": 1
+          },
+          {
+            "name": "permisos_trabajo[]",
+            "type": "select-multiple",
+            "options": 1
+          },
+          {
+            "name": "guardar_datos_personales",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "modal_datos_personales.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/ajax_controller/modal_datos_personales.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "impe",
+            "[redactado]"
+          ],
+          [
+            "cnombre",
+            "[redactado]"
+          ],
+          [
+            "dianacimiento",
+            "[redactado]"
+          ],
+          [
+            "mesnacimiento",
+            "[redactado]"
+          ],
+          [
+            "anonacimiento",
+            "[redactado]"
+          ],
+          [
+            "ocultnac",
+            "[redactado]"
+          ],
+          [
+            "capellidos",
+            "[redactado]"
+          ],
+          [
+            "dni",
+            "[redactado]"
+          ],
+          [
+            "tfno1",
+            "[redactado]"
+          ],
+          [
+            "tfno2",
+            "[redactado]"
+          ],
+          [
+            "hora",
+            "[redactado]"
+          ],
+          [
+            "cdireccion",
+            "[redactado]"
+          ],
+          [
+            "cpostal",
+            "[redactado]"
+          ],
+          [
+            "cpais",
+            "[redactado]"
+          ],
+          [
+            "cpoblacion",
+            "[redactado]"
+          ],
+          [
+            "cdireccion2",
+            "[redactado]"
+          ],
+          [
+            "cpostal2",
+            "[redactado]"
+          ],
+          [
+            "cpais2",
+            "[redactado]"
+          ],
+          [
+            "cpoblacion2",
+            "[redactado]"
+          ],
+          [
+            "nacionalidad[]",
+            "[redactado]"
+          ],
+          [
+            "permisos_trabajo[]",
+            "[redactado]"
+          ],
+          [
+            "guardar_datos_personales",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

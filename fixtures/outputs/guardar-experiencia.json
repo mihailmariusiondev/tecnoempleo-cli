@@ -1,0 +1,190 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/ajax_controller/modal_experiencia.php",
+    "query_keys": [
+      "cmd_accion",
+      "idexperiencia",
+      "idversion_curri"
+    ],
+    "field_names": [
+      "idversion_curri",
+      "idexperiencia",
+      "puesto",
+      "nivel",
+      "empresa",
+      "ocultemp",
+      "sector",
+      "mesini",
+      "anoini",
+      "mesfin",
+      "anofin",
+      "actualmente",
+      "gen_ia",
+      "descripcion",
+      "cmd_modif"
+    ],
+    "formularios_observados": [
+      {
+        "id": "form_experiencia",
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/ajax_controller/modal_experiencia.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "idexperiencia",
+            "type": "hidden"
+          },
+          {
+            "name": "idexperiencia",
+            "type": "hidden"
+          },
+          {
+            "name": "puesto",
+            "type": "text"
+          },
+          {
+            "name": "nivel",
+            "type": "select-one",
+            "options": 11
+          },
+          {
+            "name": "empresa",
+            "type": "text"
+          },
+          {
+            "name": "ocultemp",
+            "type": "checkbox"
+          },
+          {
+            "name": "sector",
+            "type": "select-one",
+            "options": 29
+          },
+          {
+            "name": "mesini",
+            "type": "select-one",
+            "options": 13
+          },
+          {
+            "name": "anoini",
+            "type": "select-one",
+            "options": 93
+          },
+          {
+            "name": "mesfin",
+            "type": "select-one",
+            "options": 13
+          },
+          {
+            "name": "anofin",
+            "type": "select-one",
+            "options": 93
+          },
+          {
+            "name": "actualmente",
+            "type": "checkbox"
+          },
+          {
+            "name": "gen_ia",
+            "type": "hidden"
+          },
+          {
+            "name": "descripcion",
+            "type": "textarea",
+            "maximum": 800
+          },
+          {
+            "name": "cmd_modif",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "modal_experiencia.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/ajax_controller/modal_experiencia.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "idexperiencia",
+            "[redactado]"
+          ],
+          [
+            "puesto",
+            "[redactado]"
+          ],
+          [
+            "nivel",
+            "[redactado]"
+          ],
+          [
+            "empresa",
+            "[redactado]"
+          ],
+          [
+            "ocultemp",
+            "[redactado]"
+          ],
+          [
+            "sector",
+            "[redactado]"
+          ],
+          [
+            "mesini",
+            "[redactado]"
+          ],
+          [
+            "anoini",
+            "[redactado]"
+          ],
+          [
+            "mesfin",
+            "[redactado]"
+          ],
+          [
+            "anofin",
+            "[redactado]"
+          ],
+          [
+            "actualmente",
+            "[redactado]"
+          ],
+          [
+            "gen_ia",
+            "[redactado]"
+          ],
+          [
+            "descripcion",
+            "[redactado]"
+          ],
+          [
+            "cmd_modif",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/exportacion-datos-xml.php",
+  "forms": [
+    {
+      "path": "/profesionales/exportacion-datos-xml.php",
+      "method": "POST",
+      "fields": [
+        {
+          "name": "action",
+          "type": "hidden"
+        }
+      ]
+    }
+  ],
+  "escrituras_no_ejecutadas": {
+    "solicitar-copia-de-datos": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

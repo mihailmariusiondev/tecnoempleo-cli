@@ -1,0 +1,111 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/ajax_controller/modal_identidad.php",
+    "query_keys": [
+      "idversion_curri",
+      "id",
+      "cmd_accion",
+      "popup"
+    ],
+    "field_names": [
+      "idversion_curri",
+      "cmd_accion",
+      "titulo",
+      "id",
+      "popup",
+      "url",
+      "cmd_modif"
+    ],
+    "formularios_observados": [
+      {
+        "id": {},
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/ajax_controller/modal_identidad.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "cmd_accion",
+            "type": "hidden"
+          },
+          {
+            "name": "titulo",
+            "type": "select-one",
+            "required": true,
+            "options": 10
+          },
+          {
+            "name": "id",
+            "type": "hidden"
+          },
+          {
+            "name": "popup",
+            "type": "hidden"
+          },
+          {
+            "name": "url",
+            "type": "url",
+            "required": true
+          },
+          {
+            "name": "cmd_modif",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "modal_identidad.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/ajax_controller/modal_identidad.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "cmd_accion",
+            "[redactado]"
+          ],
+          [
+            "titulo",
+            "[redactado]"
+          ],
+          [
+            "id",
+            "[redactado]"
+          ],
+          [
+            "popup",
+            "[redactado]"
+          ],
+          [
+            "url",
+            "[redactado]"
+          ],
+          [
+            "cmd_modif",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

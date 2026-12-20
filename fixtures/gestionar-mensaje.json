@@ -1,0 +1,16 @@
+{
+  "capture": "native_javascript_call",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/profesionales/ajax/ajax_mensajesp.php",
+  "query_keys": [
+    "accion",
+    "id"
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "reason": "The inbox was empty and the action can change a message.",
+  "escrituras_no_ejecutadas": {
+    "gestionar-mensaje": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

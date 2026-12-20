@@ -1,0 +1,15 @@
+{
+  "capture": "live_chrome_document",
+  "date": "2026-11-24",
+  "http": 200,
+  "path": "/sitemap.php",
+  "forms": [
+    {
+      "method": "GET",
+      "fields": [
+        "te"
+      ]
+    }
+  ],
+  "link_count": 199
+}

@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "error": {
+    "code": 5,
+    "message": "Tecnoempleo asked this client to back off. No retry was sent.",
+    "http": 403
+  }
+}

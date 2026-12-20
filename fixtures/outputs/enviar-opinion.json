@@ -1,0 +1,54 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/encuesta.php",
+    "field_names": [
+      "valoracion_abierta",
+      "enviar_encuesta"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/encuesta.php",
+        "fields": [
+          {
+            "name": "valoracion_abierta",
+            "type": "textarea"
+          },
+          {
+            "name": "enviar_encuesta",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "enviar-opinion.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/encuesta.php",
+        "method": "POST",
+        "fields": [
+          [
+            "valoracion_abierta",
+            "[redactado]"
+          ],
+          [
+            "enviar_encuesta",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

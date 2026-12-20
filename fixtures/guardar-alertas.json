@@ -1,0 +1,76 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/alertas.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/alertas.php",
+      "fields": [
+        {
+          "name": "nombre",
+          "type": "text"
+        },
+        {
+          "name": "tecnologia[]",
+          "type": "select-multiple"
+        },
+        {
+          "name": "tecnologia_abierta",
+          "type": "text"
+        },
+        {
+          "name": "provincia[]",
+          "type": "select-multiple"
+        },
+        {
+          "name": "remoto",
+          "type": "checkbox"
+        },
+        {
+          "name": "funciones[]",
+          "type": "select-multiple"
+        },
+        {
+          "name": "accion",
+          "type": "hidden"
+        },
+        {
+          "name": "boton",
+          "type": "submit"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/profesionales/alertas.php",
+      "fields": [
+        {
+          "name": "accion",
+          "type": "hidden"
+        },
+        {
+          "name": "sistema_alerta",
+          "type": "radio"
+        },
+        {
+          "name": "sistema_alerta",
+          "type": "radio"
+        },
+        {
+          "name": "sistema_alerta",
+          "type": "radio"
+        },
+        {
+          "name": "dia_alerta",
+          "type": "select-one"
+        }
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "guardar-alertas": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

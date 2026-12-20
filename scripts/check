@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Offline checks: abbreviated execution flags are rejected, counts are current, fixtures exist. No network, no Chrome.
+set -u
+cd "$(dirname "$0")/.."
+fail=0
+url='https://www.tecnoempleo.com/x/y/rf-0123456789abcdefghij'
+for args in "apply $url --form-file x --sen" "apply $url --form-file x --se" "apply $url --form-file x --con" "apply $url --form-file x --conf" "apply $url --form-file x --com" "guardar-cv-en-texto --dry --fields x"; do
+  out=$(./tecnoempleo $args 2>&1); code=$?
+  [ "$code" = 2 ] && grep -q '"outcome": "usage"' <<<"$out" || { echo "FAIL not rejected: tecnoempleo $args (exit $code)"; fail=1; }
+done
+# A read with no cookie file and no Chrome session fails with exit 3 before any network attempt; it never signs in (there is no self sign-in route).
+uv_bin=$(mise which uv 2>/dev/null || command -v uv)  # the real binary: a mise shim would look for its tools under the scratch XDG_DATA_HOME
+scratch=$(mktemp -d)
+TECNOEMPLEO_CHROME_PROFILE=/nonexistent XDG_DATA_HOME=$scratch XDG_STATE_HOME=$scratch "$uv_bin" run --quiet --script ./tecnoempleo mi-cuenta >/dev/null 2>&1
+[ "$?" = 3 ] || { echo "FAIL session guard"; fail=1; }
+rm -r "$scratch"
+python3 scripts/coverage.py --check || fail=1
+./tecnoempleo drift >/dev/null || { echo "FAIL drift"; fail=1; }
+[ "$fail" = 0 ] && echo "ok"
+exit "$fail"

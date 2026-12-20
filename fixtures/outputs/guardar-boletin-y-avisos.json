@@ -1,0 +1,71 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/newsletter.php",
+    "field_names": [
+      "newsletter",
+      "agente",
+      "boton"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/newsletter.php",
+        "fields": [
+          {
+            "name": "newsletter",
+            "type": "radio"
+          },
+          {
+            "name": "newsletter",
+            "type": "radio"
+          },
+          {
+            "name": "agente",
+            "type": "radio"
+          },
+          {
+            "name": "agente",
+            "type": "radio"
+          },
+          {
+            "name": "boton",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "guardar-boletin-y-avisos.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/newsletter.php",
+        "method": "POST",
+        "fields": [
+          [
+            "newsletter",
+            "[redactado]"
+          ],
+          [
+            "agente",
+            "[redactado]"
+          ],
+          [
+            "boton",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

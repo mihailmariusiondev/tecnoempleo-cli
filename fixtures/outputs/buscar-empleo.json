@@ -1,0 +1,292 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "keyword": "te",
+    "page": "pagina",
+    "provinces": [
+      {
+        "value": "",
+        "label": "Selecciona una provincia",
+        "selected": true
+      },
+      {
+        "value": "231",
+        "label": "A Coruña",
+        "selected": false
+      },
+      {
+        "value": "232",
+        "label": "Álava",
+        "selected": false
+      }
+    ],
+    "facets": {
+      "pr": [
+        {
+          "name": "pr",
+          "value": "263",
+          "checked": false,
+          "label": "Madrid (909)"
+        },
+        {
+          "name": "pr",
+          "value": "240",
+          "checked": false,
+          "label": "Barcelona (323)"
+        },
+        {
+          "name": "pr",
+          "value": "279",
+          "checked": false,
+          "label": "Valencia (116)"
+        },
+        {
+          "name": "pr",
+          "value": "241",
+          "checked": false,
+          "label": "Bizkaia (77)"
+        },
+        {
+          "name": "pr",
+          "value": "282",
+          "checked": false,
+          "label": "Sevilla (51)"
+        }
+      ],
+      "en_remoto": [
+        {
+          "name": "en_remoto",
+          "value": "4",
+          "checked": false,
+          "label": "Sin especificar (634)"
+        },
+        {
+          "name": "en_remoto",
+          "value": "3",
+          "checked": false,
+          "label": "Híbrido (626)"
+        },
+        {
+          "name": "en_remoto",
+          "value": "1",
+          "checked": false,
+          "label": "100% En remoto (305)"
+        },
+        {
+          "name": "en_remoto",
+          "value": "2",
+          "checked": false,
+          "label": "Presencial (211)"
+        }
+      ],
+      "cp": [
+        {
+          "name": "cp",
+          "value": "2",
+          "checked": false,
+          "label": "Andorra (4)"
+        },
+        {
+          "name": "cp",
+          "value": "36",
+          "checked": false,
+          "label": "Países Bajos (1)"
+        },
+        {
+          "name": "cp",
+          "value": "313",
+          "checked": false,
+          "label": "Uganda (1)"
+        },
+        {
+          "name": "cp",
+          "value": "1",
+          "checked": false,
+          "label": "Alemania (1)"
+        },
+        {
+          "name": "cp",
+          "value": "5",
+          "checked": false,
+          "label": "Austria (1)"
+        }
+      ],
+      "es": [
+        {
+          "name": "es",
+          "value": "12",
+          "checked": false,
+          "label": "Programador (369)"
+        },
+        {
+          "name": "es",
+          "value": "52",
+          "checked": false,
+          "label": "Ingenieros/Industria (301)"
+        },
+        {
+          "name": "es",
+          "value": "28",
+          "checked": false,
+          "label": "Consultor (200)"
+        },
+        {
+          "name": "es",
+          "value": "43",
+          "checked": false,
+          "label": "Técnico de Sistemas (185)"
+        },
+        {
+          "name": "es",
+          "value": "25",
+          "checked": false,
+          "label": "Jefe de Proyecto (170)"
+        }
+      ],
+      "forma_minima": [
+        {
+          "name": "forma_minima",
+          "value": "6",
+          "checked": false,
+          "label": "FP2/Grado Superior (326)"
+        },
+        {
+          "name": "forma_minima",
+          "value": "5",
+          "checked": false,
+          "label": "Grado Medio (100)"
+        },
+        {
+          "name": "forma_minima",
+          "value": "2",
+          "checked": false,
+          "label": "Ingeniero Técnico (69)"
+        },
+        {
+          "name": "forma_minima",
+          "value": "15",
+          "checked": false,
+          "label": "Grado EEES (Bolonia) (59)"
+        },
+        {
+          "name": "forma_minima",
+          "value": "14",
+          "checked": false,
+          "label": "ESO (36)"
+        }
+      ],
+      "ex": [
+        {
+          "name": "ex",
+          "value": "5",
+          "checked": false,
+          "label": "3 años (531)"
+        },
+        {
+          "name": "ex",
+          "value": "6",
+          "checked": false,
+          "label": "3-5 años (454)"
+        },
+        {
+          "name": "ex",
+          "value": "7",
+          "checked": false,
+          "label": "> de 5 años (318)"
+        },
+        {
+          "name": "ex",
+          "value": "4",
+          "checked": false,
+          "label": "2 años (281)"
+        },
+        {
+          "name": "ex",
+          "value": "3",
+          "checked": false,
+          "label": "1 año (147)"
+        }
+      ],
+      "co": [
+        {
+          "name": "co",
+          "value": "1",
+          "checked": false,
+          "label": "Completa (1754)"
+        },
+        {
+          "name": "co",
+          "value": "2",
+          "checked": false,
+          "label": "Media jornada (22)"
+        },
+        {
+          "name": "co",
+          "value": "3",
+          "checked": false,
+          "label": "Por horas (9)"
+        },
+        {
+          "name": "co",
+          "value": "4",
+          "checked": false,
+          "label": "Int. Mañana (9)"
+        },
+        {
+          "name": "co",
+          "value": "5",
+          "checked": false,
+          "label": "Int. Tarde (6)"
+        }
+      ],
+      "du": [
+        {
+          "name": "du",
+          "value": "1",
+          "checked": false,
+          "label": "Indefinido (1690)"
+        },
+        {
+          "name": "du",
+          "value": "3",
+          "checked": false,
+          "label": "Temporal (42)"
+        },
+        {
+          "name": "du",
+          "value": "6",
+          "checked": false,
+          "label": "A Determinar (42)"
+        },
+        {
+          "name": "du",
+          "value": "4",
+          "checked": false,
+          "label": "Freelance/Autónomo (10)"
+        },
+        {
+          "name": "du",
+          "value": "2",
+          "checked": false,
+          "label": "Obra/servicio (8)"
+        }
+      ]
+    },
+    "toggles": [
+      {
+        "name": "ult_24h",
+        "value": "1",
+        "label": "Hoy"
+      },
+      {
+        "name": "urg",
+        "value": "1",
+        "label": "Urgentes"
+      }
+    ]
+  },
+  "error": null
+}

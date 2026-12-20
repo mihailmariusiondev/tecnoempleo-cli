@@ -1,0 +1,1155 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11.5"
+# dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve>=4.0", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@648fbcbd7c0f90996d227f38a3bb8a5031e7fde8"]
+# ///
+"""Tecnoempleo candidate CLI over plain HTTP with the session of the user's Chrome profile (no browser, no sign-in): job search, applications, messages, CV forms."""
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import platform
+import re
+import sys
+import time
+import traceback
+from pathlib import Path
+from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # pages.py, transport.py... sit next to this file (repo root or installed package)
+import selftest  # noqa: E402
+import transport  # noqa: E402
+from cli_session.cli import hint  # noqa: E402
+from pages import ORIGIN, Url, form_encode, trim  # noqa: E402
+from response_schema import response_drift  # noqa: E402
+from transport import CliError, browser_session, setting  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent
+INVENTORY = json.loads((ROOT / "fixtures/manifest.json").read_text())
+NATIVE = {entry["command"]: entry for entry in INVENTORY["routes"]}
+PROFESSIONALS = "/profesionales/"
+ROUTES = {"filters": "/busqueda-empleo.php", "search": "/ofertas-trabajo/", "applications": PROFESSIONALS + "segui.php", "application": PROFESSIONALS + "seguimiento.php",
+          "inbox": PROFESSIONALS + "mensajesp.php", "profile": PROFESSIONALS + "curriculum.php", "screening": "/responder-kq.php"}
+GET_WRITES = {"marcar-notificaciones-leidas"}  # the blocked templates that --confirm may send: one harmless GET the portal's own link makes
+FORM_ROUTES = {e["route"].split(" ")[1] for e in INVENTORY["routes"] if e["route"].startswith("POST ") and e["handler"] in ("preview", "editor-preview")}  # what --confirm may POST to
+EDITORS = ["cursos", "cvtxt", "datos_personales", "estudios", "experiencia", "funciones", "identidad", "idiomas", "otras_especificaciones", "referencias", "tecnologias"]
+EDITOR_PREFIX = PROFESSIONALS + "ajax_controller/modal_"
+CREDENTIAL = re.compile(r"password|passw|secret|token|csrf|xsrf|auth|session|captcha|nonce|challenge|cookie|^hmac$|^signature$|^tk$", re.I)
+LETTER = r"(?:[^\W\d_]|[0-9%._-])+"  # \p{L}, digits, %, ., _, -
+OFFER_PATH = re.compile(rf"/{LETTER}/{LETTER}/rf-[a-z0-9]{{20}}/?", re.I)
+COMPANY_PATH = re.compile(rf"/{LETTER}/re-[0-9]+/?")
+MULTI_SEARCH_KEYS = ["pr", "en_remoto", "es", "forma_minima", "ex", "co", "du", "cp"]
+TOGGLE_SEARCH_KEYS = ["ult_24h", "urg"]
+APPLICATION_KEYS = ["carpeta", "estado", "fav", "ordenar", "du", "pr", "ex", "pagina", "nombre_oferta", "lang"]
+EDITOR_KEYS = ["idversion_curri", "id", "idexperiencia", "ididiomas", "idtecno", "cmd_accion", "popup", "tipo", "lang"]
+HELP_FLAGS = ("--help", "-h")
+
+COMMANDS = {
+    "filters": ("", "List the portal’s search filters and native option codes."),
+    "search": ("[KEYWORD] [--filter NAME=VALUE ...] [--page N] [--limit N]", "Search offers. Use buscar-empleo for native field names."),
+    "offer": ("OFFER_URL", "Read a public offer by its Tecnoempleo URL."),
+    "applications": ("[--page N] [--filter NAME=VALUE ...] [--limit N]", "List submitted applications and their statuses."),
+    "application": ("REFERENCE", "Read one application’s status and history."),
+    "inbox": ("", "Read the employer message inbox."),
+    "profile": ("[--cv N]", "Read the CV or one of the editor links returned by the CV."),
+    "apply": ("OFFER_URL --form-file FILE [--answers-file FILE] [--fields FILE] [--cv N] [--dry-run | --send]", "Preview a native application or send it after approval (--confirm is the same as --send)."),
+    "screening": ("--url-file FILE [--fields FILE] [--submit NAME] [--form-file FILE | --live-form] [--dry-run]", "Preview an existing screening form without answering it on the site."),
+}
+
+OPTIONS = {
+    "search": {"filter": "list", "page": "string", "limit": "string"},
+    "applications": {"page": "string", "filter": "list", "limit": "string"},
+    "profile": {"cv": "string"},
+    "apply": {"fields": "string", "cv": "string", "form-file": "string", "answers-file": "string", "dry-run": "flag", "send": "flag", "confirm": "flag"},
+    "screening": {"url-file": "string", "fields": "string", "submit": "string", "dry-run": "flag", "live-form": "flag", "form-file": "string"},
+}
+
+NATIVE_SPECS = {
+    "read": ("[--param NAME=VALUE ...]", {"param": "list"}),
+    "blocked": ("[--dry-run] [--param NAME=VALUE ...]", {"dry-run": "flag", "param": "list", "confirm": "flag"}),
+    "editor": ("[--url URL | --cv N]", {"url": "string", "cv": "string"}),
+    "editor-preview": ("[--url URL | --cv N] [--fields FILE] [--submit NAME] [--live-form] [--dry-run | --confirm]", {"url": "string", "cv": "string", "fields": "string", "submit": "string", "dry-run": "flag", "live-form": "flag", "confirm": "flag"}),
+    "preview": ("[--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run | --confirm]", {"form-file": "string", "live-form": "flag", "fields": "string", "control": "string", "dry-run": "flag", "confirm": "flag"}),
+    "offer-preview": ("OFFER_URL [--form-file FILE | --live-form] [--fields FILE] [--control NAME] [--dry-run]", {"form-file": "string", "live-form": "flag", "fields": "string", "control": "string", "dry-run": "flag"}),
+    "technology": ("TECHNOLOGY", {}),
+    "company": ("COMPANY_URL", {}),
+    "help-search": ("KEYWORD", {}),
+    "catalog": ("--editor URL [--action NAME]", {"editor": "string", "action": "string"}),
+    "screening-read": ("--url-file FILE", {"url-file": "string"}),
+    "registration-preview": ("OFFER_URL [--live-form] [--dry-run]", {"dry-run": "flag", "live-form": "flag"}),
+    "registration-view": ("OFFER_URL", {}),
+}
+
+OPTION_HELP = {
+    "dry-run": "Preview only: build the request or show the route; send nothing",
+    "send": "Send the application once for real; needs the user's approval of the exact text",
+    "confirm": "Read the live form, put --fields in, POST it once and read it back (needs --fields; without it the command only previews)",
+    "form-file": "Preview against a native application form JSON (offline).",
+    "live-form": "Read the current form over HTTP instead of the offline preview; never submit it",
+    "fields": "JSON file {\"field\": \"value\" | [\"values\"]} with the values to put in the form; unknown or read-only fields are refused",
+    "control": "Name of the submit button or field that picks the form when the page has several",
+    "submit": "Name of the submit button to use when the form has several",
+    "answers-file": "JSON file with the answers to the offer's screening questions, keyed by field name",
+    "url-file": "File holding the screening link (kept off the command line because it carries a token)",
+    "param": "Native query parameter NAME=VALUE, repeatable; only the route's known names",
+    "filter": "Native filter NAME=VALUE, repeatable (codes from buscar-empleo)",
+    "page": "Result page number, from 1",
+    "limit": "Maximum items to return (default 25)",
+    "cv": "CV version number (idversion_curri); default TECNOEMPLEO_CV_ID",
+    "url": "CV editor URL returned by mis-cvs",
+    "editor": "CV editor URL returned by mis-cvs",
+    "action": "Catalog action name to read from the editor",
+}
+
+TASKS = {
+    "Buscar ofertas": {"buscar-ofertas": "Search offers: items with reference, title, url, company, date, location, remote, salary, applied. Filters from buscar-empleo, e.g. --filter en_remoto=1 (100% remote; 2 on-site, 3 hybrid), --filter pr=CODE (province), --filter ult_24h=1 (today). Tecnoempleo has no salary filter: search, then keep the items whose salary meets the minimum.", "buscar-empleo": "List the search filters and their native codes (provinces, remote modes, experience, contract...).", "ofertas-por-tecnologia": "Offers for one technology slug, e.g. angular.", "ver-oferta": "Read one offer by its URL: text, external (redirects to the employer ATS), announced_questions.", "ver-empresa": "Read a company page by its URL (…/re-ID).", "ultimas-ofertas": "Latest offers published on the portal.", "ofertas-recomendadas": "Offers Tecnoempleo recommends to me (selección de ofertas).", "mis-ofertas-favoritas": "Offers saved as favourites."},
+    "Candidaturas": {"mis-candidaturas": "List my applications and their status (page with --page; next_url null at the end). For archived applications use historial-de-candidaturas.", "informacion-del-proceso": "One application's status and history by its 20-character reference.", "historial-de-candidaturas": "Show my older applications history (archived applications).", "apply": "--form-file previews a saved native application form with --answers-file. Use --dry-run to preview. --send requires approval of the exact text.", "ver-cuestionario": "Read (only) the questions of a screening questionnaire an employer sent; its link sits in a file (--url-file).", "responder-cuestionario": "Preview answering that questionnaire with --fields FILE (--dry-run only; never sent)."},
+    "Mensajes y avisos": {"mensajes-con-empresas": "Read the employer message inbox: items (id, label, url) and count; both null when messages exist but their rows could not be read (then read text).", "mis-notificaciones": "Read the portal notifications.", "quien-ve-mi-cv": "Which companies viewed my CV.", "mis-alertas": "Read my job alerts.", "guardar-alertas": "Preview changing the job alerts, or with --confirm send --fields once and read them back."},
+    "CV y cuenta": {"mis-cvs": "Read the CV (--cv N or TECNOEMPLEO_CV_ID) and its editors: one entry per section with its open/add urls and one url per existing item (id).", "ver-cv-en-texto": "Read the free-text CV editor.", "guardar-cv-en-texto": "Preview changing the free-text CV (--fields FILE), or with --confirm send it once and read it back.", "ver-experiencia": "Read the work-experience editor of the CV.", "ver-tecnologias": "Read the technologies editor of the CV.", "cartas-de-presentacion": "Read the saved cover letters.", "mi-cuenta": "Open the account home page. For account settings use configuracion.", "configuracion": "Open my account settings (privacy, e-mail, password and notices)."},
+}
+
+SETUP = {
+    "auth": ("login [--cookie-file FILE|-] | status | logout", "Copy the session from the user's Chrome profile (or import a cookie file), check or drop the cookie file every request reads. Every command does the Chrome copy by itself when the session is missing or rejected."),
+    "doctor": ("[--live]", "Check local CLI configuration without network. Use doctor --live to verify the session with one account read and no sign-in attempt."),
+    "selftest": ("[--live]", "Check recorded responses offline or run every safe read task live with discovered inputs."),
+    "drift": ("[--live]", "Detect changes to the Tecnoempleo website or its CLI contract. Use drift --live to check the public site assets for changes; offline checks local fixtures."),
+}
+
+TASK_HELP = {name: text for names in TASKS.values() for name, text in names.items()}
+
+
+def usage(message):
+    return CliError(2, message)
+
+
+def unavailable(message):
+    return CliError(4, message)
+
+
+def emit(value):
+    print(json.dumps(value, indent=2, ensure_ascii=False))
+
+
+def js_len(text):
+    """String length as JavaScript counts it (UTF-16 units), which is what a form's maxlength means."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def cv_version(flags):
+    """The CV version (idversion_curri) the profile and editor commands open: --cv, else TECNOEMPLEO_CV_ID."""
+    value = flags.get("cv") or setting("TECNOEMPLEO_CV_ID")
+    if not value:
+        raise usage("Pass --cv N or set TECNOEMPLEO_CV_ID (the idversion_curri number in your CV page URL).")
+    return value
+
+
+def help_text(command=None):
+    if command:
+        entry = NATIVE[command]
+        args, spec = NATIVE_SPECS.get(entry["handler"]) or (COMMANDS[entry["handler"]][0], OPTIONS.get(entry["handler"]))
+        names = list(spec or {})
+        width = max([0, *map(len, names)]) + 4
+        task = TASK_HELP.get(command)
+        return ("Usage: tecnoempleo " + command + (" " + args if args else "") + "\n\n" + (task + "\n" if task else "") + entry["route"] +
+                ("\n\nOptions:\n" + "\n".join("  " + ("--" + name).ljust(width) + OPTION_HELP.get(name, "") for name in names) if names else "") +
+                "\n\nJSON output by default. --help shows this message.")
+
+    def line(name, args, text):
+        return "  " + name + (" " + args if args else "") + "\n      " + text
+
+    return ("Usage: tecnoempleo [--json] [--soft-drift] COMMAND [ARGS]\n\nTecnoempleo candidate account over plain HTTP with an imported cookie file. Task commands:\n\n" +
+            "\n\n".join(group + ":\n" + "\n".join(line(name, usage_of(name), text) for name, text in names.items()) for group, names in TASKS.items()) +
+            "\n\nSetup:\n" + "\n".join(line(name, args, text) for name, (args, text) in SETUP.items()) +
+            "\n\nWrites preview by default; --dry-run is explicit preview. A CV editor or account form (guardar-*, anadir-*, crear-cv, mover-candidaturas...) is sent once with --confirm and --fields, then read back; apply sends with --send. Never sent: the questionnaire answer, e-mail and password change, account closure, spontaneous CV and the registration routes." +
+            "\nA missing or rejected session is re-read once from the user's Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the user's Chrome." +
+            "\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options." +
+            f"\n\nAdvanced: `tecnoempleo api --help` lists the {len(endpoint_commands())} endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.")
+
+
+def usage_of(command):
+    handler = NATIVE[command]["handler"]
+    return (NATIVE_SPECS.get(handler) or (COMMANDS[handler][0],))[0]
+
+
+def endpoint_commands():
+    return [entry["command"] for entry in INVENTORY["routes"] if entry["command"] not in TASK_HELP]
+
+
+def api_help():
+    names = endpoint_commands()
+    width = max(map(len, names)) + 2
+    return ("Usage: tecnoempleo api COMMAND [ARGS] (same as tecnoempleo COMMAND)\n\nEndpoint commands, one per recorded Tecnoempleo route; each has --help:\n" +
+            "\n".join("  " + name.ljust(width) + NATIVE[name]["route"] for name in names))
+
+
+def url(value):
+    if not value:
+        raise usage("A route or URL is required.")
+    try:
+        parsed = Url(value, ORIGIN)
+    except ValueError:
+        raise usage("Invalid Tecnoempleo URL.") from None
+    if parsed.origin != ORIGIN or parsed.username or parsed.password or parsed.fragment:
+        raise usage("Use a Tecnoempleo URL without a fragment.")
+    return parsed
+
+
+def digits(value, label):
+    if not re.fullmatch(r"[0-9]+", value or "") or not 1 <= int(value) <= 2**53 - 1:
+        raise usage(f"{label} must be a positive integer.")
+    return value
+
+
+def checked_params(parsed, keys):
+    if any(key not in keys for key, _ in parsed.params):
+        raise usage("This read route does not accept those query parameters.")
+    return parsed.pathname + parsed.search
+
+
+def offer_route(value):
+    parsed = url(value)
+    if not OFFER_PATH.fullmatch(parsed.pathname):
+        raise usage("Expected an offer permalink ending in /rf-REFERENCE.")
+    return parsed.pathname
+
+
+def editor_route(value):
+    parsed = url(value)
+    if not any(parsed.pathname == EDITOR_PREFIX + name + ".php" for name in EDITORS):
+        raise usage("Expected a CV editor URL from profile.")
+    if any(x != "cargar" for x in parsed.get_all("cmd_accion")):
+        raise usage("Only the CV editor’s load action can be fetched.")
+    return checked_params(parsed, EDITOR_KEYS)
+
+
+def fields_from_args(entries):
+    pairs = {}
+    for entry in entries or []:
+        key, separator, value = entry.partition("=")
+        if not separator or not key:
+            raise usage("Pass filters as NAME=VALUE.")
+        pairs.setdefault(key, []).append(value)
+    return pairs
+
+
+def load_json(path, message):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError, TypeError):
+        raise usage(message) from None
+
+
+def fields_from_file(path):
+    if not path:
+        return {}
+    value = load_json(path, "Fields file must be a JSON object of field names and string values or string arrays.")
+    if not isinstance(value, dict) or any(not (isinstance(x, str) or isinstance(x, list) and all(isinstance(y, str) for y in x)) for x in value.values()):
+        raise usage("Fields file must be a JSON object of field names and string values or string arrays.")
+    return value
+
+
+def form_fields(form):
+    out = []
+    for f in form["fields"]:
+        if CREDENTIAL.search(f.get("name") or ""):
+            continue
+        row = {k: f[k] for k in ("name", "type", "label", "required", "maximum", "options") if k in f}
+        if f.get("type") in ("radio", "checkbox"):
+            row["choice"] = {k: f[k] for k in ("value", "checked") if k in f}
+        out.append(row)
+    return out
+
+
+def native_request(form, values, submit_name=None, validate_required=False, redact_hidden=False, mask_credentials=True):
+    """The request a native form would send with `values` put in: method, path, encoding, the field pairs and the urlencoded body (None for multipart)."""
+    submitters = [f for f in form["fields"] if f.get("type") == "submit"]
+    submitter = next((f for f in submitters if f.get("name") == submit_name), None) if submit_name else submitters[0] if len(submitters) == 1 else None
+    if submit_name and not submitter:
+        raise usage("Unknown submit control.")
+    if not submitter and len(submitters) > 1:
+        raise usage("Choose one native submit control with --submit.")
+    submitter = submitter or {}
+    path = submitter["submitAction"] if submitter.get("submitAction") is not None else form.get("action")
+    method = submitter["submitMethod"] if submitter.get("submitMethod") is not None else form.get("method")
+    encoding = submitter["submitEncoding"] if submitter.get("submitEncoding") is not None else form.get("encoding")
+    if not path or ("submitAction" in submitter and submitter["submitAction"] is None):
+        raise unavailable("The native form has an external destination.")
+    controls = [f for f in form["fields"] if f.get("type") not in ("button", "reset", "image", "submit")]
+    editable = [f for f in controls if f.get("type") not in ("hidden", "file", "password") and not CREDENTIAL.search(f.get("name") or "")]
+    overrides = {}
+    for name, given in values.items():
+        fields = [f for f in editable if f.get("name") == name]
+        if not fields:
+            raise usage("Field is absent from the chosen form or cannot be edited.")
+        candidates = [v for f in fields for v in ([o["value"] for o in f["options"]] if f.get("options") is not None else [f.get("value")] if f.get("type") in ("radio", "checkbox") else [])]
+        replacements = given if isinstance(given, list) else [given]
+        if len(replacements) > 1 and (fields[0].get("type") == "radio" or len(fields) == 1 and fields[0].get("type") != "select-multiple"):
+            raise usage("A single-value field received multiple values.")
+        if candidates and any(x not in candidates for x in replacements):
+            raise usage("A value is not offered by the native field.")
+        maximum = next((f["maximum"] for f in fields if f.get("maximum")), None)
+        if maximum and any(js_len(x) > maximum for x in replacements):
+            raise usage("A field exceeds its native maximum length.")
+        overrides[name] = replacements
+    result, written = [], set()
+    for field in controls:
+        name = field.get("name")
+        if name in overrides and any(field is f for f in editable):
+            if name not in written:
+                result.extend([name, value] for value in overrides[name])
+            written.add(name)
+            continue
+        if field.get("type") == "file":
+            if field.get("required"):
+                raise unavailable("This form requires a local attachment.")
+            continue
+        if field.get("type") in ("checkbox", "radio") and not field.get("checked"):
+            continue
+        selected = [o["value"] for o in field["options"] if o.get("selected")] if field.get("options") is not None else [field.get("value", "")]
+        redact = mask_credentials and (CREDENTIAL.search(name or "") or field.get("type") == "password") or \
+            redact_hidden and field.get("type") == "hidden" and name not in ("idversion_curri", "idversion_curri_enviar", "refer", "referencia")
+        result.extend([name, "<redacted>" if redact else value] for value in selected)
+    if validate_required and any(f.get("required") and not any(n == f.get("name") and v for n, v in result) for f in controls):
+        raise usage("Fill the native required fields before preparing a request.")
+    if submitter.get("name"):
+        result.append([submitter["name"], submitter.get("value")])
+    source = url(path)
+    if redact_hidden:
+        for key in dict.fromkeys(k for k, _ in source.params):
+            if CREDENTIAL.search(key) or key not in ("refer", "referencia", "idversion_curri", "insercion", "lang"):
+                source.set(key, "<redacted>")
+    return {"method": method, "path": source.pathname + source.search, "encoding": encoding, "fields": result,
+            "body": form_encode(result) if encoding == "application/x-www-form-urlencoded" else None}
+
+
+def safe_page(page, path):
+    return {"path": path.split("?")[0], "http": page["status"], "title": page["title"], "headings": page["headings"], "text": page["text"]}
+
+
+def offer_traits(text):
+    """What the offer page tells before «Inscribirme a Oferta»."""
+    lines = text.split("\n")
+    start = next((i for i, line in enumerate(lines) if re.match(r"Preguntas Valorativas\b", line, re.I)), -1)
+    questions = []
+    while start >= 0 and start + 1 + len(questions) < len(lines) and re.match(r"[0-9]+ - ", lines[start + 1 + len(questions)]):
+        questions.append(re.sub(r"^[0-9]+ - ", "", lines[start + 1 + len(questions)]))
+    # That button registers an external offer at once and leaves for the employer ATS; the CLI cannot finish it.
+    return {"external": any(re.match(r"En esta oferta serás redirigid[oa] a la p[aá]gina web de la empresa", line, re.I) for line in lines), "announced_questions": questions}
+
+
+def offer_links(page):
+    offers = {}
+    for link in page["links"]:
+        parsed = Url(link["path"], ORIGIN)
+        if not OFFER_PATH.fullmatch(parsed.pathname) or not link["label"]:
+            continue
+        reference = re.search(r"rf-([a-z0-9]+)", parsed.pathname, re.I)[1]
+        offers.setdefault(reference, {"reference": reference, "title": link["label"], "url": ORIGIN + parsed.pathname})
+    return list(offers.values())
+
+
+def next_page(page, route, query_key, current):
+    for link in page["links"]:
+        target = Url(link["path"], ORIGIN)
+        if route(target) and ("next" in (link["rel"] or "").split() or re.fullmatch(r"[0-9]+", target.get(query_key) or "") and int(target.get(query_key)) == current + 1):
+            return link["path"]
+    return None
+
+
+STATUSES = re.compile(r"(?:Pendiente de leer|En proceso|Descartad[oa]|Finalizad[oa]|Preseleccionad[oa]|Seleccionad[oa]|CV leído|Proceso finalizado)\b", re.I)
+
+
+def application_results(page, page_number, limit):
+    links = {}
+    for link in page["links"]:
+        target = Url(link["path"], ORIGIN)
+        if target.pathname == PROFESSIONALS + "leeroff5.php" and target.has("refer"):
+            links[target.get("refer")] = link["label"]
+    # Past the last page the site renders the last page again with its own number active.
+    if page["activePage"] and page["activePage"] != page_number:
+        return {"items": [], "items_on_page": 0, "past_last_page": True, "last_page": page["activePage"], "next_url": None, "text": None}
+    lines, entries = page["text"].split("\n"), []
+    for reference, title in links.items():
+        if not title:
+            continue
+        start = lines.index(title) if title in lines else -1
+        # The last card ends at the «Resultado: 7-12 de 36 Candidaturas» footer, not 14 lines later (certificate text follows).
+        end = next((i for i, line in enumerate(lines) if i > start and (line in links.values() or re.match(r"Resultado: ", line))), -1)
+        detail = [] if start < 0 else lines[start + 1:start + 14 if end < 0 else end]
+        # «(Oferta externa)»: the click only registered on Tecnoempleo; the employer ATS form is separate.
+        entries.append({"reference": reference, "title": title, "company": re.sub(r"\s*\(Oferta externa\)$", "", detail[0], flags=re.I) if detail else None,
+                        "external": any(re.search(r"\(Oferta externa\)", line, re.I) for line in detail),
+                        "status": next((line for line in detail if STATUSES.match(line)), None), "detail": detail})
+    return {"items": entries[:limit], "items_on_page": len(entries), "past_last_page": False,
+            "next_url": next_page(page, lambda u: u.pathname == ROUTES["applications"], "pagina", page_number), "text": page["text"]}
+
+
+def editor_links(page):
+    """One entry per CV section: its open/add links once, then one link per existing item (the page repeats «Modificar» labels)."""
+    sections = {}
+    for link in page["links"]:
+        if not link["path"].startswith(EDITOR_PREFIX):
+            continue
+        try:
+            route = editor_route(link["path"])
+        except CliError:
+            continue
+        target = Url(route, ORIGIN)
+        editor = target.pathname[len(EDITOR_PREFIX):-len(".php")]
+        item_id = next((v for v in (target.get(k) for k in ("id", "idexperiencia", "idtecno", "ididiomas")) if v), None)
+        section = sections.setdefault(editor, {"editor": editor, "urls": [], "items": []})
+        if item_id:
+            if not any(item["id"] == item_id for item in section["items"]):
+                section["items"].append({"id": item_id, "url": route})
+        elif route not in section["urls"]:
+            section["urls"].append(route)
+    return list(sections.values())
+
+
+def inbox_items(page):
+    """The empty inbox says so in its text. shortcut: no non-empty inbox was ever captured, so a message row is any link to a
+    message page carrying an id; when the page is not empty and no such link is found, items and count are null (read text)."""
+    if re.search(r"no tienes ningún mensaje", page["text"] or "", re.I):
+        return {"items": [], "count": 0}
+    items = []
+    for link in page["links"]:
+        target = Url(link["path"], ORIGIN)
+        item_id = target.get("id") or target.get("idmensaje")
+        if re.search(r"mensaj", target.pathname, re.I) and item_id and not any(item["id"] == item_id for item in items):
+            items.append({"id": item_id, "label": link["label"], "url": ORIGIN + target.pathname + target.search})
+    return {"items": items, "count": len(items)} if items else {"items": None, "count": None}
+
+
+def search_query(keyword, filters, page):
+    if keyword and "te" in filters:
+        raise usage("Provide the keyword once.")
+    query = [("te", keyword)] if keyword else []
+    for name, values in filters.items():
+        if name in MULTI_SEARCH_KEYS and all(re.fullmatch(r"[0-9]+", v) for v in values):
+            query.append((name, "," + ",".join(dict.fromkeys(values)) + ","))
+        elif (name == "te" or name in TOGGLE_SEARCH_KEYS and values[0] == "1") and len(values) == 1:
+            query.append((name, values[0]))
+        else:
+            raise usage("Invalid filter name or value. See tecnoempleo buscar-empleo.")
+    if page:
+        query.append(("pagina", page))
+    return "?" + form_encode(query) if query else ""
+
+
+def search_filters(page):
+    form = next((f for f in page["forms"] if f["id"] == "pre"), None)
+    field = next((f for f in form["fields"] if f["name"] == "pr"), None) if form else None
+    toggles = {}
+    for link in page["links"]:
+        target = Url(link["path"], ORIGIN)
+        if target.pathname == ROUTES["search"]:
+            for name in TOGGLE_SEARCH_KEYS:
+                if target.get(name) == "1":
+                    toggles[name] = {"name": name, "value": "1", "label": link["label"]}
+    facets = {}
+    for item in page["facets"]:
+        facets.setdefault(item["name"], []).append(item)
+    return {"keyword": "te", "page": "pagina", "provinces": (field or {}).get("options") or [], "facets": facets, "toggles": list(toggles.values())}
+
+
+def choose_form(forms):
+    if len(forms) != 1:
+        raise unavailable("A single native form could not be identified. Inspect the offer or form fields first.")
+    return forms[0]
+
+
+def hydrate_editors(page, read, overrides=None):
+    """Fill the AJAX-populated selects of the CV editor forms from the portal's own option source."""
+    overrides, unresolved = overrides or {}, []
+    supported = {"get_pais_list", "get_provincia_list", "get_permisos_trabajo_list", "get_titulacion_list"}
+    for form in page["forms"]:
+        targets = {}
+        catalogs = sorted((f for f in form["fields"] if f.get("catalog")), key=lambda f: not f["catalog"]["self"])
+        params = {"ajax": "true"}  # the portal's AJAX select script keeps one parameter object across the form
+        for field in catalogs:
+            params.update(field["catalog"]["params"])
+            if params.get("action") not in supported:
+                continue
+            if field.get("controlId") and "#" + field["controlId"] in targets:
+                dependent = targets["#" + field["controlId"]]
+                if not dependent or dependent == "0":
+                    form["fields"] = [f for f in form["fields"] if f is not field]
+                    continue
+                params["value"] = dependent
+            try:
+                options = read("/_ajax/select_ajax.php?" + form_encode(params.items()))["catalog_options"]
+            except CliError as error:
+                if error.response_field or error.code not in (1, 4):
+                    raise
+                unresolved.append(field["name"])
+                continue
+            if not options:
+                form["fields"] = [f for f in form["fields"] if f is not field]
+                continue
+            if field["type"] != "select-multiple" and not any(o["selected"] for o in options):
+                options[0]["selected"] = True
+            field["options"] = options
+            field["value"] = next((o["value"] for o in options if o["selected"]), "")
+            if field["catalog"]["target"]:
+                chosen = overrides.get(field["name"], field["value"])
+                selection = (chosen[0] if chosen else None) if isinstance(chosen, list) else chosen
+                if selection is not None:
+                    targets[field["catalog"]["target"]] = selection
+    page["unresolved_catalogs"] = list(dict.fromkeys(unresolved))
+
+
+def saved_application_form(file, reference):
+    form = load_json(file, "Cannot read the saved application form JSON.")
+    if not isinstance(form, dict) or not isinstance(form.get("fields"), list) or any(
+            not isinstance(f, dict) or not isinstance(f.get("name"), str) or not isinstance(f.get("type"), str) or
+            f.get("options") is not None and (not isinstance(f["options"], list) or any(not isinstance(o, dict) or not isinstance(o.get("value"), str) for o in f["options"]))
+            for f in form["fields"]):
+        raise usage("The saved form must have native fields and option values.")
+    if not application_form_matches(form, reference):
+        raise usage("The saved form must be the native application POST for this offer.")
+    return form
+
+
+def application_form_matches(form, reference):
+    if form.get("method") != "POST" or not form.get("action"):
+        return False
+    action = url(form["action"])
+    references = action.get_all("refer") + [f.get("value") for f in form["fields"] if f["type"] == "hidden" and f["name"] in ("refer", "referencia")]
+    return action.pathname == "/enviar.php" and bool(references) and all(r == reference for r in references) and \
+        any(f["type"] == "submit" and f["name"] == "enviar" for f in form["fields"])
+
+
+def application_plan(offer, flags):
+    path = offer_route(offer)
+    reference = re.search(r"rf-([a-z0-9]+)", path, re.I)[1]
+    form = saved_application_form(flags.get("form-file"), reference)
+    fields = fields_from_file(flags.get("fields"))
+    # «Preguntas valorativas (Obligatorio)» sit on this form. Their names are unconfirmed, so any visible
+    # control outside the 25/11 letter/CV controls counts as a question and must be answered.
+    known = ["idversion_curri_enviar", "idversion_curri", "select_cartas", "comentarios", "check_plant", "plantilla_titulo"]
+    question_fields = [f for f in form["fields"] if f["name"] and f["type"] not in ("hidden", "submit", "button", "reset") and (re.match(r"respuestas", f["name"], re.I) or f["name"] not in known)]
+    questions = list(dict.fromkeys(f["name"] for f in question_fields))
+    explicit = fields_from_file(flags.get("answers-file"))
+    if any(name not in questions for name in explicit):
+        raise usage("An answer refers to an unknown question.")
+
+    def answered(name):
+        value = explicit[name] if name in explicit else fields.get(name) if not flags.get("send") and not flags.get("answers-file") else None
+        flat = value if isinstance(value, list) else [value]
+        return value is not None and len(flat) > 0 and all(answer.strip() for answer in flat)
+
+    missing = [name for name in questions if not answered(name)]
+    if missing:
+        return {"offer": ORIGIN + path, "reference": reference, "status": "skipped", "reason": "missing_answers", "questions": missing,
+                "question_fields": [{**{k: f[k] for k in ("name", "type", "label", "required", "options") if k in f}, **({"value": f["value"]} if f["type"] == "radio" and "value" in f else {})}
+                                    for f in question_fields if f["name"] in missing]}
+    fields.update(explicit)
+    if flags.get("cv"):
+        cv = digits(flags["cv"], "CV version")
+        field = next((f for f in form["fields"] if f["name"] in ("idversion_curri", "idversion_curri_enviar")), None)
+        if not field or field["type"] == "hidden" and field.get("value") != cv:
+            raise unavailable("The saved form does not expose that CV version.")
+        if field["type"] != "hidden":
+            fields[field["name"]] = cv
+    request = native_request(form, fields, "enviar", validate_required=True, redact_hidden=not flags.get("send"), mask_credentials=not flags.get("send"))
+    # The current final form (25/11) is multipart; the preview lists its parts in order, the browser adds the boundary.
+    if request["method"] != "POST" or request["path"].split("?")[0] != "/enviar.php" or request["encoding"] not in ("application/x-www-form-urlencoded", "multipart/form-data"):
+        raise unavailable("Unexpected application destination, method or encoding.")
+    destination = url(request["path"])
+    request_references = destination.get_all("refer") + [v for n, v in request["fields"] if n in ("refer", "referencia")]
+    if not request_references or any(v != reference for v in request_references):
+        raise usage("The final POST does not match the offer reference.")
+    return {"offer": ORIGIN + path, "reference": reference, "status": "ready", "request": request, "form_fields": form_fields(form)}
+
+
+def send_plan(browser, plan):
+    def contains(page):
+        for link in page["links"]:
+            target = Url(link["path"], ORIGIN)
+            if target.pathname == PROFESSIONALS + "leeroff5.php" and target.get("refer") == plan["reference"] or \
+                    target.pathname == ROUTES["application"] and target.get("referencia") == plan["reference"]:
+                return True
+        return False
+
+    offer, reference = plan["offer"], plan["reference"]
+
+    def listing():
+        return browser.read(ROUTES["applications"], account=True)
+
+    def unconfirmed(http):
+        error = CliError(4, "Application outcome unconfirmed. Check the candidate list before retrying.", http)
+        error.write_unknown = True
+        return error
+
+    if contains(listing()):
+        return {"offer": offer, "reference": reference, "status": "skipped", "reason": "already_applied"}
+    page = browser.read(offer_route(offer), account=True)
+    if not any(f["method"] == "GET" and f["action"] == "/validacion_enviar.php" and any(x["name"] == "refer" and x["value"] == reference for x in f["fields"]) for f in page["forms"]):
+        return {"offer": offer, "reference": reference, "status": "skipped", "reason": "offer_unavailable"}
+    try:
+        browser.send_application(plan["request"]["path"], plan["request"]["body"] if plan["request"]["body"] is not None else plan["request"]["fields"])
+    except CliError as error:
+        # 403/429/challenge, a 4xx or a refused route answered without taking the POST; the rest may have landed.
+        if not error.write_unknown:
+            raise
+        raise unconfirmed(error.http) from None
+    try:
+        if contains(listing()):
+            return {"offer": offer, "reference": reference, "status": "sent", "verified": True}
+    except CliError as error:
+        raise unconfirmed(error.http) from None
+    raise unconfirmed(None)
+
+
+def template_preview(method, path, next_step):
+    return {"dry_run": True, "transmitted": False, "source": "route_template", "request": None, "method": method, "path": path, "next_step": next_step}
+
+
+def field_values(form, name):
+    """What a form currently holds for `name`: selected options, checked choices or the text value."""
+    out = []
+    for f in form["fields"]:
+        if f.get("name") != name:
+            continue
+        if f.get("options") is not None:
+            out += [o["value"] for o in f["options"] if o.get("selected")]
+        elif f.get("type") in ("radio", "checkbox"):
+            if f.get("checked"):
+                out.append(f.get("value"))
+        else:
+            out.append(f.get("value", ""))
+    return out
+
+
+def confirm_write(browser, form, fields, submit, path, account):
+    """--confirm: POST the live form with `fields` put in, once, then read the page again and compare. A changed value that does not read back is an unconfirmed write."""
+    if not fields:
+        raise usage("--confirm needs --fields FILE with the values to change.")
+    request = native_request(form, fields, submit, validate_required=True, mask_credentials=False)
+    if request["method"] != "POST" or Url(request["path"], ORIGIN).pathname not in FORM_ROUTES:
+        raise unavailable("Unexpected form destination or method.")
+    shown = native_request(form, fields, submit, redact_hidden=True)
+    browser.send_form(request["path"], request["body"] if request["body"] is not None else request["fields"], FORM_ROUTES, account)
+
+    def unconfirmed(why):
+        error = CliError(4, "Form sent but " + why + " Read the page before any retry.")
+        error.write_unknown = True
+        return error
+
+    try:
+        page = browser.read(path, account=account)
+    except CliError as error:
+        raise unconfirmed("the page could not be read again (" + error.args[0] + ").") from None
+    checked = 0
+    flat = lambda x: re.sub(r"\r\n|\r", "\n", str(x)).strip()
+    for name, given in fields.items():
+        want = sorted(flat(x) for x in (given if isinstance(given, list) else [given]))
+        seen = [sorted(flat(x) for x in field_values(f, name)) for f in page.get("forms", []) if any(x.get("name") == name for x in f["fields"])]
+        if want in seen or (any(want) and all(flat(x) in flat(page.get("text") or "") for x in want if x)):  # shown in the form, or in the page text (a list the add form fills)
+            checked += 1
+        elif any(any(v for v in row) for row in seen):  # another non-empty value: the old one is still there
+            raise unconfirmed(f"the page shows another value for {name}.")
+    return {"dry_run": False, "transmitted": True, "verified": checked > 0, "request": shown, "checked_fields": checked}
+
+
+def perform(command, args, flags):
+    if command == "apply" and flags.get("confirm"):  # the family's write flag: same as --send
+        flags = {**flags, "send": True}
+    if command == "apply" and flags.get("dry-run") and flags.get("send"):
+        raise usage("Choose --dry-run or --send.")
+    fields = fields_from_file(flags.get("fields"))
+    filters = fields_from_args(flags.get("filter"))
+    limit = int(digits(flags.get("limit", "25"), "Limit"))
+    number = int(digits(flags.get("page", "1"), "Page"))
+    path = None
+    if command in ("offer", "apply", "registration-preview"):
+        path = offer_route(args[0])
+    if command == "application":
+        if not re.fullmatch(r"[a-z0-9]{20}", args[0], re.I):
+            raise usage("Use a reference from applications.")
+        path = ROUTES["application"] + "?referencia=" + args[0]
+    if flags.get("editor"):
+        path = editor_route(flags["editor"])
+    if command in ("screening", "screening-read"):
+        if not flags.get("url-file"):
+            raise usage("Supply a file containing the screening URL.")
+        try:
+            value = trim(Path(flags["url-file"]).read_text())
+        except OSError:
+            raise usage("Cannot read the screening URL file.") from None
+        parsed = url(value)
+        if parsed.pathname != ROUTES["screening"] or not parsed.search:
+            raise usage("Expected a Tecnoempleo screening link.")
+        if not parsed.get("TK"):
+            raise usage("The screening link lacks its native token.")
+        path = checked_params(parsed, ["TK", "refer", "utm_source", "utm_medium", "utm_content"])
+    if flags.get("cv"):
+        digits(flags["cv"], "CV version")
+    if command == "apply" and flags.get("form-file"):
+        plan = application_plan(args[0], flags)
+        if plan["status"] == "skipped":
+            return {**plan, "transmitted": False}
+        if flags.get("send"):
+            return browser_session(lambda browser: send_plan(browser, plan))
+        return {"dry_run": True, "transmitted": False, "source": "saved_native_form", "request": plan["request"], "form_fields": plan["form_fields"]}
+    if command == "apply":
+        raise usage("This application action requires --form-file. No registration GET is performed.")
+    if not flags.get("live-form") and command == "registration-preview":
+        return {"dry_run": True, "transmitted": False, "source": "route_template", "offer": ORIGIN + path, "registration_blocked": True,
+                "first_step": {"method": "GET", "path": "/validacion_enviar.php", "query": [["refer", re.search(r"rf-([a-z0-9]+)", path)[1]], ["TK", "<redacted>"]]}, "final_request": None}
+    if command == "screening" and flags.get("form-file"):
+        if flags.get("live-form"):
+            raise usage("Choose --form-file or --live-form.")
+        form = load_json(flags["form-file"], "Cannot read the saved native form.")
+        if not isinstance(form, dict) or not isinstance(form.get("fields"), list) or form.get("method") != "POST" or url(form.get("action")).pathname != ROUTES["screening"]:
+            raise usage("Expected a saved native questionnaire POST form.")
+        request = native_request(form, fields, flags.get("submit"), validate_required=True, redact_hidden=True)
+        if request["method"] != "POST" or url(request["path"]).pathname != ROUTES["screening"]:
+            raise unavailable("Unexpected native form destination.")
+        return {"dry_run": True, "transmitted": False, "source": "saved_form", "request": request, "form_fields": form_fields(form)}
+    if not flags.get("live-form") and command == "screening":
+        return template_preview("POST", ROUTES["screening"], "Supply --form-file with a saved form or use --live-form to inspect the questions.")
+
+    def run(browser):
+        read = browser.read
+        if command == "offer":
+            page = read(path)
+            company = next((link for link in page["links"] if COMPANY_PATH.fullmatch(link["path"])), None)
+            return {**safe_page(page, path), **({"company_url": ORIGIN + company["path"]} if company else {}), "reference": re.search(r"rf-([a-z0-9]+)", path)[1], **offer_traits(page["text"]),
+                    "forms": [{"id": f["id"], "fields": form_fields(f)} for f in page["forms"] if f["method"] == "POST"]}
+        if command == "registration-preview":
+            page = read(path, account=True)
+            opening = next((f for f in page["forms"] if f["method"] == "GET" and f["action"] == "/validacion_enviar.php"
+                            and any(x["name"] == "refer" for x in f["fields"]) and any(x["name"] == "TK" for x in f["fields"])), None)
+            if not opening:
+                raise unavailable("The offer page does not expose a registration control.")
+            step = native_request(opening, {}, None, redact_hidden=True)
+            return {"dry_run": True, "transmitted": False, "source": "live_offer", "offer": ORIGIN + path, **offer_traits(page["text"]),
+                    "registration_blocked": True, "first_step": {"method": step["method"], "path": step["path"], "query": step["fields"]}, "final_request": None}
+        if command == "applications":
+            if any(key not in APPLICATION_KEYS or key == "pagina" for key in filters):
+                raise usage("Use native application list filters and --page.")
+            query = [("pagina", flags["page"])] if flags.get("page") else []
+            for key, values in filters.items():
+                if len(values) != 1:
+                    raise usage("Application filters take one value per name.")
+                query.append((key, values[0]))
+            return application_results(read(ROUTES["applications"] + ("?" + form_encode(query) if query else ""), account=True), number, limit)
+        if command in ("application", "screening-read", "inbox"):
+            target = path or ROUTES["inbox"]
+            page = read(target, account=command != "screening-read")
+            return {**safe_page(page, target), **inbox_items(page)} if command == "inbox" else safe_page(page, target)
+        if command == "profile":
+            target = path or ROUTES["profile"] + "?idversion_curri=" + cv_version(flags)
+            page = read(target, account=not flags.get("editor"), signature=lambda p: any(x["name"] == "idversion_curri" for f in p["forms"] for x in f["fields"]))
+            if flags.get("editor") and (not page["forms"] or page["login"]):
+                raise unavailable("The CV editor form is unavailable.")
+            if flags.get("editor"):
+                hydrate_editors(page, read)
+            return {**safe_page(page, target), "editors": editor_links(page), "unresolved_catalogs": page.get("unresolved_catalogs", []), "forms": [
+                {"id": f["id"], "fields": [{**row, **({} if row["type"] == "hidden" else {"value": next((x.get("value") for x in f["fields"] if x["name"] == row["name"] and x["type"] == row["type"]), None)})}
+                                           for row in form_fields(f)]} for f in page["forms"]]}
+        if command == "filters":
+            return search_filters(read(ROUTES["filters"]))
+        if command == "search":
+            target = ROUTES["search"] + search_query(args[0] if args else None, filters, flags.get("page"))
+            page = read(target, allow_redirect=True)
+            if page.get("redirected"):
+                return {"items": [], "items_on_page": 0, "total": 0, "next_url": None, "redirected": True,
+                        "note": "No results: the site redirects an empty search to a different suggested keyword."}
+            if not page["cards"] and offer_links(page):
+                raise drift_error("buscar-ofertas", "page.cards")
+            # Cards carry company, date, place and mode; province searches also list 100% remote offers.
+            items = [{**{k: v for k, v in card.items() if k != "path"}, "url": card["path"] and ORIGIN + card["path"], "remote": bool(re.search("remoto", card["location"] or "", re.I))} for card in page["cards"]]
+            total = next((int(m[1]) for m in (re.match(r"([0-9]+)\s+Ofertas", h, re.I) for h in page["headings"]) if m), None)
+            return {"items": items[:limit], "items_on_page": len(items), "total": total, "next_url": next_page(page, lambda u: u.pathname == ROUTES["search"], "pagina", number), **safe_page(page, target)}
+        page = read(path, account=command not in ("screening", "profile-update"))
+        if command == "profile-update":
+            hydrate_editors(page, read, fields)
+        submit = flags.get("submit")
+        form = choose_form([f for f in page["forms"] if f["method"] == "POST" and f["action"] and (not submit or any(x["type"] == "submit" and x["name"] == submit for x in f["fields"]))])
+        if flags.get("confirm"):
+            return confirm_write(browser, form, fields, submit, path, account=command not in ("screening", "profile-update"))
+        request = native_request(form, fields, submit, validate_required=True, redact_hidden=True)
+        if request["method"] != "POST" or request["path"].split("?")[0] != path.split("?")[0]:
+            raise unavailable("Unexpected form destination or method.")
+        return {"dry_run": True, "transmitted": False, "request": request, "form_fields": form_fields(form)}
+
+    return browser_session(run, public_read=command in ("offer", "filters", "search"))
+
+
+def native_path(route, allowed, params):
+    target = url(route)
+    for name, values in fields_from_args(params).items():
+        if allowed is None or name not in allowed or target.has(name):
+            raise usage("This action does not accept that parameter.")
+        for value in values:
+            target.append(name, value)
+    return target.pathname + target.search
+
+
+def native_endpoint(entry, args, flags):
+    method, route = entry["route"].split(" ")
+    handler = entry["handler"]
+    if handler == "blocked":
+        target = native_path(route, entry.get("query_keys"), flags.get("param"))
+        if flags.get("confirm") and entry["command"] in GET_WRITES:
+            if flags.get("dry-run"):
+                raise usage("--confirm cannot go with --dry-run.")
+            answer = browser_session(lambda browser: browser.read(target, account=True, write_get=True))  # the portal's own link, one GET; there is nothing to read back
+            return {"dry_run": False, "transmitted": True, "verified": False, "method": method, "path": target, "redirected_to": ((answer.get("redirect") or {}).get("headers") or {}).get("location")}
+        if flags.get("confirm"):
+            raise usage("This action is never sent by the CLI; see docs/COVERAGE.md.")
+        return {"method": method, "path": target, "dry_run": True, "transmitted": False}
+    if handler == "registration-preview":
+        return perform(handler, args, flags)
+    if handler == "registration-view":
+        # A GET here can register an application like its POST sibling (README): always blocked, never fetched.
+        return {"method": method, "path": native_path(route, entry.get("query_keys"), flags.get("param")), "dry_run": True, "transmitted": False}
+    if handler in ("editor", "editor-preview"):
+        if flags.get("url") and flags.get("cv"):
+            raise usage("Choose --url or --cv.")
+        editor_path = editor_route(flags["url"]) if flags.get("url") else route + "?idversion_curri=" + digits(cv_version(flags), "CV version")
+        if editor_path.split("?")[0] != route:
+            raise usage("The editor URL belongs to a different action.")
+        if flags.get("confirm"):
+            if flags.get("dry-run") or flags.get("form-file"):
+                raise usage("--confirm sends the live form: it cannot go with --dry-run or --form-file.")
+            flags = {**flags, "live-form": True}
+        if handler == "editor-preview" and not flags.get("live-form"):
+            fields_from_file(flags.get("fields"))
+            return template_preview(method, route, "Use --live-form to inspect the current CV editor and validate changes.")
+        return perform("profile" if handler == "editor" else "profile-update", [], {**flags, "editor": editor_path})
+    if handler == "catalog":
+        path = editor_route(flags.get("editor"))
+
+        def run(browser):
+            page = browser.read(path)
+            fields = [{"name": f["name"], "action": dict(f["catalog"]["params"]).get("action")} for form in page["forms"] for f in form["fields"] if f.get("catalog")]
+            if flags.get("action") and not any(f["action"] == flags["action"] for f in fields):
+                raise unavailable("This editor does not expose the requested catalog.")
+            hydrate_editors(page, browser.read)
+            return {"path": route, "unresolved_catalogs": page["unresolved_catalogs"], "catalogs": [
+                {**f, "options": next((x.get("options") or [] for form in page["forms"] for x in form["fields"] if x["name"] == f["name"]), [])}
+                for f in fields if not flags.get("action") or f["action"] == flags["action"]]}
+
+        return browser_session(run)
+    if handler == "read":
+        path = native_path(route, entry.get("query_keys"), flags.get("param"))
+        account = route.startswith(PROFESSIONALS)
+
+        def run(browser):
+            page = browser.read(path, account=account)
+            return {**safe_page(page, path), "forms": [{"path": Url(f["action"], ORIGIN).pathname, "fields": form_fields(f)} for f in page["forms"] if f["method"] == "POST" and f["action"]]}
+
+        return browser_session(run, public_read=not account)
+    if handler == "help-search":
+        if not trim(args[0]):
+            raise usage("Enter a help search keyword.")
+
+        def run(browser):
+            page = browser.read("/ayuda.php")
+            form = choose_form([f for f in page["forms"] if f["method"] == "POST" and f["action"] == "/ayuda.php"
+                                and any(x["name"] == "pclave" for x in f["fields"]) and any(x["name"] == "buscar" for x in f["fields"])])
+            response = browser.search_help(native_request(form, {"pclave": args[0]}, "buscar")["body"])
+            if response.get("redirected"):
+                raise unavailable("The help search redirected instead of returning results.")
+            return safe_page(response, route)
+
+        return browser_session(run)
+    if handler == "company":
+        target = url(args[0])
+        if target.search or not COMPANY_PATH.fullmatch(target.pathname):
+            raise usage("Use a company URL ending in /re-ID.")
+        return browser_session(lambda browser: safe_page(browser.read(target.pathname), target.pathname), public_read=True)
+    if handler == "technology":
+        technology = re.sub(r"\s+", "-", trim(args[0]).lower())
+        if not technology or technology in (".", "..") or re.search(r"[/?\\]", technology):
+            raise usage("Use a native technology slug.")
+        path = "/ofertas-trabajo/" + quote(technology, safe="!'()*-._~")
+
+        def run(browser):
+            page = browser.read(path)
+            return {**safe_page(page, path), "items": offer_links(page), "next_url": next_page(page, lambda u: u.pathname == ROUTES["search"], "pagina", 1)}
+
+        return browser_session(run, public_read=True)
+    if handler in ("offer-preview", "preview"):
+        offer = offer_route(args[0]) if handler == "offer-preview" else None
+        expected = offer if route.startswith("/{offer}/") else route
+        fields = fields_from_file(flags.get("fields"))
+
+        def preview(forms, browser=None, reread=None):
+            eligible = [f for f in forms if f["method"] == "POST" and f["action"] and url(f["action"]).pathname == expected
+                        and (not flags.get("control") or any(x["name"] == flags["control"] for x in f["fields"]))]
+            form = choose_form(eligible)
+            submit = flags["control"] if any(x["name"] == flags.get("control") and x["type"] == "submit" for x in form["fields"]) else None
+            if flags.get("confirm"):
+                return confirm_write(browser, form, fields, submit, reread, account=reread.startswith(PROFESSIONALS))
+            request = native_request(form, fields, submit, redact_hidden=True)
+            if request["method"] != "POST" or request["path"].split("?")[0] != expected:
+                raise unavailable("Unexpected native form destination.")
+            return {"dry_run": True, "transmitted": False, "request": request, "form_fields": form_fields(form)}
+
+        if flags.get("confirm"):
+            if flags.get("dry-run") or flags.get("form-file"):
+                raise usage("--confirm sends the live form: it cannot go with --dry-run or --form-file.")
+            flags = {**flags, "live-form": True}
+        if flags.get("form-file") and flags.get("live-form"):
+            raise usage("Choose --form-file or --live-form.")
+        if flags.get("form-file"):
+            form = load_json(flags["form-file"], "Cannot read the saved native form.")
+            if not isinstance(form, dict) or not isinstance(form.get("fields"), list):
+                raise usage("Expected a saved native form.")
+            return {**preview([form]), "source": "saved_form"}
+        sample = json.loads((ROOT / "fixtures" / entry["sample"]).read_text()) if entry.get("sample") else None
+        sample_forms = [f for f in ((sample or {}).get("requests") or (sample or {}).get("forms") or []) if f.get("method") and any((x.get("name") if isinstance(x, dict) else x) for x in f.get("fields") or [])]
+        if not flags.get("live-form"):
+            candidates = [f for f in sample_forms if not flags.get("control") or any((x.get("name") if isinstance(x, dict) else x) == flags["control"] for x in f["fields"])]
+            if flags.get("control") and sample_forms and not candidates:
+                raise usage("The shipped sample has no such form control.")
+            if len(candidates) != 1:
+                return template_preview(method, expected, "Supply --form-file, use --control to choose a sample, or use --live-form to inspect the current form.")
+            form = candidates[0]
+            action = form.get("path") or form.get("action")
+            return {**preview([{"method": form["method"], "encoding": "application/x-www-form-urlencoded", "action": expected if "{" in action else action,
+                                "fields": [{"value": "", **f} for f in ({"name": x, "type": "text"} if isinstance(x, str) else x for x in form["fields"]) if f.get("name")]}]), "source": "shipped_sample"}
+        if not offer and not entry.get("form_source") and not any(r["route"] == "GET " + route and r["handler"] != "blocked" for r in INVENTORY["routes"]):
+            raise unavailable("Provide --form-file with an already captured native form.")
+        path = offer or entry.get("form_source") or route + ("?idversion_curri=" + cv_version(flags) if route == ROUTES["profile"] else "")
+        return browser_session(lambda browser: {**preview(browser.read(path, account=path.startswith(PROFESSIONALS))["forms"], browser, path), "source": "live_form"})
+    return perform(handler, args, flags)
+
+
+def drift_error(command, field):
+    """The family exit table (README); names and next steps only describe it."""
+    error = CliError(4, f"Response drift in {command}: {field}", None, "Run `tecnoempleo drift` to check local fixtures. Inspect the website and update the parser and fixtures if the field has changed.")
+    error.drift, error.details = True, {"command": command, "field": field}
+    return error
+
+
+EXITS = {
+    1: ("failed", False, "Local CLI failure. If it repeats, check the site for changes."),
+    2: ("usage", False, "Fix the arguments; see tecnoempleo COMMAND --help."),
+    3: ("session", True, "Open Tecnoempleo once in the user's Chrome (signed in), then retry."),
+    4: ("unavailable", False, "Tecnoempleo failed, rejected the request or the resource is unavailable. Read the message; do not retry blindly."),
+    5: ("blocked", False, "Stop. Wait out the challenge, rate limit, cooldown or the other running command before any retry."),
+}
+
+
+def doctor(live):
+    until = transport.pacer().state()["until"]
+    data = {
+        "python": platform.python_version(),
+        "cli": {"routes": len(INVENTORY["routes"]), "endpoints_doc": "docs/endpoints.md", "manifest": "fixtures/manifest.json"},
+        "config": {"file": str(transport.config_file()), "exists": transport.config_file().exists(), "TECNOEMPLEO_CV_ID": bool(setting("TECNOEMPLEO_CV_ID"))},
+        "secrets": {"names": [], "note": "No password is read or stored. Every request is plain HTTP with the session cookies copied from the user's Chrome profile files (TECNOEMPLEO_CHROME_PROFILE), "
+                    "kept in a 0600 file (auth status). The login and sign-up pages of Tecnoempleo need a browser."},
+        "auth_source": "chrome-profile",
+        "chrome_profile": {"setting": "TECNOEMPLEO_CHROME_PROFILE", "exists": os.path.exists(transport.chrome_profile())},
+        "state": {"state_file": str(transport.state_file()), "cooldown_seconds_left": max(0, math.ceil(until - time.time()))},
+        "exit_codes": {0: {"outcome": "ok", "meaning": "Success or preview."}, **{code: {"outcome": name, "meaning": meaning} for code, (name, _, meaning) in EXITS.items()}},
+        "live": None,
+    }
+    if live:  # One GET of the account page; a dead session is re-read from the user's Chrome files and the page is read once more.
+        account = PROFESSIONALS + "candidat.php"
+
+        def run(browser):
+            page = browser.read(account, account=True)
+            return {"path": account, "http": page["status"], "authenticated": bool(page["authenticated"])}
+
+        data["live"] = browser_session(run)
+    return data
+
+
+def drift(live):
+    """Offline: every catalogued fixture exists and every handler is implemented. --live: the pinned public assets still carry the literals the CLI depends on."""
+    problems = []
+    for row in INVENTORY["routes"]:
+        for file in [f for f in (row.get("sample"), row.get("output")) if f]:
+            if not (ROOT / "fixtures" / file).exists():
+                problems.append({"missing_fixture": file})
+        if row["handler"] not in NATIVE_SPECS and row["handler"] not in COMMANDS:
+            problems.append({"unknown_handler": row["handler"], "command": row["command"]})
+        if row["classification"] == "read" and row.get("output") and (ROOT / "fixtures" / row["output"]).exists():
+            sample = json.loads((ROOT / "fixtures" / row["output"]).read_text())
+            field = sample["ok"] and response_drift(row["command"], sample["data"])
+            if field:
+                problems.append({"command": row["command"], "field": field})
+    bundles = []
+    for bundle in INVENTORY["bundles"] if live else []:
+        status, body = browser_session(lambda browser: browser.fetch_asset(bundle["url"]))
+        text = body.decode("utf-8", errors="replace")
+        result = {"url": bundle["url"], "http": status, "same_bytes": hashlib.sha256(body).hexdigest() == bundle["sha256"] if bundle.get("sha256") else None,
+                  "missing_literals": [lit for lit in bundle["literals"] if lit not in text] if status == 200 else bundle["literals"]}
+        bundles.append(result)
+        if result["http"] != 200 or result["missing_literals"]:  # new bytes with every literal still present are the vendor theme's own releases, not drift: same_bytes false only informs
+            problems.append(result)
+    data = {"routes": len(INVENTORY["routes"]), "bundles": bundles if live else None, "drift": problems}
+    if problems:
+        error = CliError(1, "Drift detected: see error.details.")
+        error.details = data
+        raise error
+    return data
+
+
+def success(data, warnings=()):
+    emit({"schema_version": 2, "ok": True, "outcome": "preview" if isinstance(data, dict) and data.get("dry_run") else "ok", "exit_code": 0, "data": data, "error": None,
+          **({"warnings": list(warnings)} if warnings else {})})
+
+
+def parse_args(args, spec):
+    """util.parseArgs, strict: --name VALUE or --name=VALUE, flags take no value, no abbreviations or short options; `--` ends the options."""
+    values, positionals, rest = {}, [], list(args)
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--":
+            positionals += rest
+            break
+        if not arg.startswith("-") or arg == "-":
+            positionals.append(arg)
+            continue
+        name, equals, value = arg[2:].partition("=") if arg.startswith("--") else (None, "", "")
+        if name not in spec:
+            raise ValueError(arg)
+        if spec[name] == "flag":
+            if equals:
+                raise ValueError(arg)
+            values[name] = True
+            continue
+        if not equals:
+            if not rest or rest[0].startswith("-") and rest[0] != "-":
+                raise ValueError(arg)
+            value = rest.pop(0)
+        values[name] = values.get(name, []) + [value] if spec[name] == "list" else value
+    return values, positionals
+
+
+def bad_flag(command, flag, argv):
+    return CliError(2, f"{command} takes only --live, not {flag}.", next_step=usage_hint(argv, f"unrecognized arguments: {flag}"))
+
+
+def usage_hint(argv, message):
+    """next_step of a usage error: cli_session's hint() over a throwaway parser that holds this CLI's commands and flags (the real parsing is parse_args above)."""
+    shape = argparse.ArgumentParser(prog="tecnoempleo", add_help=False)
+    commands = shape.add_subparsers()
+    flags = {"doctor": ["live"], "selftest": ["live"], "drift": ["live"], "auth": ["cookie-file"]}
+    for name, entry in NATIVE.items():
+        flags[name] = NATIVE_SPECS[entry["handler"]][1] if entry["handler"] in NATIVE_SPECS else OPTIONS.get(entry["handler"], {})
+    for name, names in flags.items():
+        sub = commands.add_parser(name, add_help=False)
+        for flag in names:
+            sub.add_argument("--" + flag)
+    return hint(shape, argv, message)
+
+
+def run(argv):
+    full = list(argv)
+    if argv[:1] == ["api"]:
+        argv = argv[1:]
+        if not argv or argv[0] in HELP_FLAGS:
+            return print(api_help())
+    command, *args = argv or [None]
+    if not command or command in HELP_FLAGS:
+        return print(help_text())
+    live = "--live" in args
+    if command == "doctor":
+        if any(x in HELP_FLAGS for x in args):
+            return print("Usage: tecnoempleo doctor [--live]\n\nOffline self-check. JSON output by default. No network.\n  --live  Also read the account page once over HTTP (one GET; never signs in or retries).")
+        if any(x != "--live" for x in args):
+            raise bad_flag("doctor", next(x for x in args if x != "--live"), full)
+        return success(doctor(live))
+    if command == "auth":
+        operation, *rest = args or [None]
+        if operation not in ("login", "status", "logout"):
+            raise usage("Usage: tecnoempleo auth login [--cookie-file FILE|-] | status | logout")
+        if operation == "login":
+            try:
+                values, _ = parse_args(rest, {"cookie-file": "string"})
+            except ValueError:
+                raise usage("auth login takes --cookie-file FILE|-.") from None
+            if not values.get("cookie-file"):
+                transport.import_from_chrome()
+                return success({"source": "chrome-profile", "cookie_names": transport.cookie_names(), "file": str(transport.jar_file())})
+            try:
+                cookies = json.loads(sys.stdin.read() if values["cookie-file"] == "-" else Path(values["cookie-file"]).read_text())
+            except (OSError, ValueError):
+                raise usage("The cookie file is not readable JSON.") from None
+            return success({"cookies": transport.import_cookies(cookies), "file": str(transport.jar_file())})
+        if rest:
+            raise usage(f"auth {operation} takes no arguments.")
+        if operation == "logout":
+            transport.jar_file().unlink(missing_ok=True)
+            return success({"file": str(transport.jar_file()), "present": False})
+        names = transport.cookie_names()
+        return success({"file": str(transport.jar_file()), "present": bool(names), "cookie_names": names, "transport": "http"})
+    if command == "selftest":
+        if any(x in HELP_FLAGS for x in args):
+            return print("Usage: tecnoempleo selftest [--live]\n\nOffline replay of task fixtures. --live runs safe task reads, paced, without re-login. Add --json for the result envelope.")
+        if any(x != "--live" for x in args):
+            raise bad_flag("selftest", next(x for x in args if x != "--live"), full)
+        result = selftest.run_selftest([name for name in TASK_HELP if NATIVE[name]["classification"] == "read"], NATIVE, live, Path(__file__).resolve())
+        if "--json" in sys.argv:
+            if result["failures"]:
+                error = CliError(4, "Selftest failed. See error.details.")
+                error.details = result
+                raise error
+            return success(result)
+        print("\n".join(f"{row['command']:<28}{row['status']:<6}{row['reason']}" for row in result["rows"]))
+        return 4 if result["failures"] else 0
+    if command == "drift":
+        if any(x in HELP_FLAGS for x in args):
+            return print("Usage: tecnoempleo drift [--live]\n\nOffline: fixtures and handlers of fixtures/manifest.json. --live: re-fetch the pinned public assets and check their literals.")
+        if any(x != "--live" for x in args):
+            raise bad_flag("drift", next(x for x in args if x != "--live"), full)
+        return success(drift(live))
+    if command not in NATIVE:
+        raise CliError(2, f"Unknown command {command!r}. Use --help.",
+                       next_step=usage_hint(full, f"invalid choice: '{command}' (choose from {', '.join(['doctor', 'selftest', 'drift', 'auth', *NATIVE])})"))
+    if any(x in HELP_FLAGS for x in args):
+        return print(help_text(command))
+    entry = NATIVE[command]
+    spec = NATIVE_SPECS[entry["handler"]][1] if entry["handler"] in NATIVE_SPECS else OPTIONS.get(entry["handler"], {})
+    try:
+        values, positionals = parse_args(args, spec)
+    except ValueError as bad:
+        raise CliError(2, f"Invalid command arguments, not {bad.args[0]}. Use command --help.", next_step=usage_hint(full, f"unrecognized arguments: {bad.args[0]}")) from None
+    required = entry["handler"] in ("offer", "apply", "application", "technology", "company", "help-search", "registration-preview", "registration-view", "offer-preview")
+    if len(positionals) > int(required or entry["handler"] == "search") or required and len(positionals) != 1:
+        raise usage("Incorrect number of arguments.")
+    try:
+        data = native_endpoint(entry, positionals, values)
+    except CliError as error:
+        if error.response_field:
+            raise drift_error(command, error.response_field) from None
+        raise
+    warnings = []
+    if entry["classification"] == "read":
+        field = response_drift(command, data, lambda f: warnings.append({"code": "drift", "command": command, "field": f}))
+        if field:
+            raise drift_error(command, field)
+    success(data, warnings)
+
+
+def main():
+    getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")
+    try:
+        return run([a for a in sys.argv[1:] if a not in ("--json", "--soft-drift")]) or 0
+    except Exception as error:
+        known = isinstance(error, CliError)
+        code = error.code if known else 1
+        name, retryable, next_step = EXITS.get(code, EXITS[1])
+        if not known:
+            traceback.print_exc()
+        outcome = "write_unverified" if known and error.write_unknown else "drift" if known and error.drift else name
+        emit({"schema_version": 2, "ok": False, "outcome": outcome, "exit_code": code, "data": None, "error": {
+            "code": outcome, "message": error.args[0] if known else "Local Tecnoempleo CLI failure.", "retryable": retryable and not (known and error.write_unknown),
+            "write_happened": None if known and error.write_unknown else False,
+            "next_step": "Check mis-candidaturas before any retry; never resend automatically." if known and error.write_unknown else (error.next_step if known and error.next_step else next_step),
+            "http": error.http if known else None, **({"details": error.details} if known and error.details is not None else {})}})
+        return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

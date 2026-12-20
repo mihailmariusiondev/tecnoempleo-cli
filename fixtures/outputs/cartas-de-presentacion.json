@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/carta_de_presentacion.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/carta_de_presentacion.php",
+        "fields": [
+          {
+            "name": "id_carta",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "titulo",
+            "type": "text",
+            "label": "",
+            "required": false,
+            "maximum": 140
+          },
+          {
+            "name": "contenido",
+            "type": "textarea",
+            "label": "",
+            "required": false,
+            "maximum": 4000
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

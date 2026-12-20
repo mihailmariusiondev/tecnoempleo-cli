@@ -1,0 +1,58 @@
+{
+  "capture": "live_native_form",
+  "date": "2026-11-24",
+  "source": "/profesionales/segui.php",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/profesionales/segui.php",
+      "fields": [
+        {
+          "name": "carpetaorigen",
+          "type": "hidden"
+        },
+        {
+          "name": "cambiar",
+          "type": "hidden"
+        },
+        {
+          "name": "allbox",
+          "type": "checkbox"
+        },
+        {
+          "name": "mover",
+          "type": "select-one"
+        },
+        {
+          "name": "mueve[]",
+          "type": "checkbox"
+        },
+        {
+          "name": "mueve[]",
+          "type": "checkbox"
+        },
+        {
+          "name": "mueve[]",
+          "type": "checkbox"
+        },
+        {
+          "name": "mueve[]",
+          "type": "checkbox"
+        },
+        {
+          "name": "mueve[]",
+          "type": "checkbox"
+        },
+        {
+          "name": "mueve[]",
+          "type": "checkbox"
+        }
+      ]
+    }
+  ],
+  "response": "sin respuesta: no ejecutado por regla",
+  "escrituras_no_ejecutadas": {
+    "mover-candidaturas": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

@@ -1,0 +1,119 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/ajax_controller/modal_referencias.php",
+    "query_keys": [
+      "tipo",
+      "idversion_curri"
+    ],
+    "field_names": [
+      "idversion_curri",
+      "idref",
+      "tipo",
+      "ref",
+      "tfno",
+      "empresa",
+      "notas",
+      "cmd_anadir"
+    ],
+    "formularios_observados": [
+      {
+        "id": "form_referencias",
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/ajax_controller/modal_referencias.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "idref",
+            "type": "hidden"
+          },
+          {
+            "name": "tipo",
+            "type": "hidden"
+          },
+          {
+            "name": "ref",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tfno",
+            "type": "text"
+          },
+          {
+            "name": "empresa",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "notas",
+            "type": "textarea",
+            "required": true,
+            "maximum": 250
+          },
+          {
+            "name": "cmd_anadir",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "modal_referencias.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/ajax_controller/modal_referencias.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "idref",
+            "[redactado]"
+          ],
+          [
+            "tipo",
+            "[redactado]"
+          ],
+          [
+            "ref",
+            "[redactado]"
+          ],
+          [
+            "tfno",
+            "[redactado]"
+          ],
+          [
+            "empresa",
+            "[redactado]"
+          ],
+          [
+            "notas",
+            "[redactado]"
+          ],
+          [
+            "cmd_anadir",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

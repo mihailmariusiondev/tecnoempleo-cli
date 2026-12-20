@@ -1,0 +1,77 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/ajax_controller/modal_estudios.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "editors": [
+      {
+        "url": "/profesionales/ajax_controller/modal_estudios.php?idversion_curri=%5Bredactado%5D&id=%5Bredactado%5D&cmd_accion=%5Bredactado%5D",
+        "label": "[redactado]"
+      },
+      {
+        "url": "/profesionales/ajax_controller/modal_estudios.php?idversion_curri=%5Bredactado%5D&id=%5Bredactado%5D&cmd_accion=%5Bredactado%5D&lang=%5Bredactado%5D",
+        "label": "[redactado]"
+      },
+      {
+        "url": "/profesionales/ajax_controller/modal_estudios.php?idversion_curri=%5Bredactado%5D&id=%5Bredactado%5D&cmd_accion=%5Bredactado%5D&lang=%5Bredactado%5D",
+        "label": "[redactado]"
+      }
+    ],
+    "unresolved_catalogs": [],
+    "forms": [
+      {
+        "id": {},
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "id",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "maxima",
+            "type": "select-one",
+            "label": "",
+            "required": true,
+            "maximum": null,
+            "options": [
+              {
+                "label": "[redactado]",
+                "value": "",
+                "selected": false
+              },
+              {
+                "label": "[redactado]",
+                "value": "[redactado]",
+                "selected": false
+              },
+              {
+                "label": "[redactado]",
+                "value": "[redactado]",
+                "selected": false
+              }
+            ],
+            "value": "[redactado]"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

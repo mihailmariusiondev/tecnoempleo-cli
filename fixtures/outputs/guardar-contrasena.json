@@ -1,0 +1,46 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/cambpas.php",
+    "field_names": [
+      "nuepass",
+      "repetpass",
+      "boton"
+    ],
+    "formularios_observados": [
+      {
+        "path": "/profesionales/cambpas.php",
+        "method": "POST",
+        "fields": [
+          {
+            "name": "nuepass",
+            "type": "password"
+          },
+          {
+            "name": "repetpass",
+            "type": "password"
+          },
+          {
+            "name": "boton",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "guardar-contrasena.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "path": "/profesionales/cambpas.php",
+      "method": "POST",
+      "dry_run": true,
+      "transmitted": false
+    },
+    "error": null
+  }
+}

@@ -1,0 +1,70 @@
+{
+ "command": [
+  "buscar-empleo"
+ ],
+ "path": "/busqueda-empleo.php",
+ "data": {
+  "keyword": "te",
+  "page": "pagina",
+  "provinces": [],
+  "facets": {
+   "en_remoto": [
+    {
+     "name": "en_remoto",
+     "value": "2",
+     "checked": true,
+     "label": "Remoto (9)"
+    }
+   ]
+  },
+  "toggles": [
+   {
+    "name": "ult_24h",
+    "value": "1",
+    "label": "Hoy dup"
+   },
+   {
+    "name": "urg",
+    "value": "1",
+    "label": "Urgentes"
+   }
+  ]
+ },
+ "warnings": [
+  {
+   "code": "drift",
+   "command": "buscar-empleo",
+   "field": "data.facets.co"
+  },
+  {
+   "code": "drift",
+   "command": "buscar-empleo",
+   "field": "data.facets.cp"
+  },
+  {
+   "code": "drift",
+   "command": "buscar-empleo",
+   "field": "data.facets.du"
+  },
+  {
+   "code": "drift",
+   "command": "buscar-empleo",
+   "field": "data.facets.es"
+  },
+  {
+   "code": "drift",
+   "command": "buscar-empleo",
+   "field": "data.facets.ex"
+  },
+  {
+   "code": "drift",
+   "command": "buscar-empleo",
+   "field": "data.facets.forma_minima"
+  },
+  {
+   "code": "drift",
+   "command": "buscar-empleo",
+   "field": "data.facets.pr"
+  }
+ ]
+}

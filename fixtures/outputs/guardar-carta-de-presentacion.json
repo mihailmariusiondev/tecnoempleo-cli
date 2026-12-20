@@ -1,0 +1,72 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/carta_de_presentacion.php",
+    "field_names": [
+      "id_carta",
+      "titulo",
+      "contenido",
+      "cmd_anadir"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/carta_de_presentacion.php",
+        "fields": [
+          {
+            "name": "id_carta",
+            "type": "hidden"
+          },
+          {
+            "name": "titulo",
+            "type": "text"
+          },
+          {
+            "name": "contenido",
+            "type": "textarea"
+          },
+          {
+            "name": "cmd_anadir",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "guardar-carta-de-presentacion.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/carta_de_presentacion.php",
+        "method": "POST",
+        "fields": [
+          [
+            "id_carta",
+            "[redactado]"
+          ],
+          [
+            "titulo",
+            "[redactado]"
+          ],
+          [
+            "contenido",
+            "[redactado]"
+          ],
+          [
+            "cmd_anadir",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

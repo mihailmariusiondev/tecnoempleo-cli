@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "items": [
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "company": "Empresa Ficticia A",
+        "date": "27/11/2026",
+        "location": "Madrid",
+        "role": "Analista",
+        "salary": null,
+        "applied": false,
+        "url": "https://www.tecnoempleo.com/sample-offer-a/sample-skill/rf-[redactado]",
+        "remote": false
+      },
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "company": "Empresa Ficticia B",
+        "date": "27/11/2026",
+        "location": "Madrid",
+        "role": "Analista Programador",
+        "salary": "30.000€ - 42.000€ b/a",
+        "applied": false,
+        "url": "https://www.tecnoempleo.com/sample-offer-b/sample-skill/rf-[redactado]",
+        "remote": false
+      },
+      {
+        "reference": "[redactado]",
+        "title": "[redactado]",
+        "company": "Empresa Ficticia C",
+        "date": "27/11/2026",
+        "location": "Madrid",
+        "role": "Analista Programador",
+        "salary": null,
+        "applied": false,
+        "url": "https://www.tecnoempleo.com/sample-offer-c/sample-skill/rf-[redactado]",
+        "remote": false
+      }
+    ],
+    "items_on_page": 20,
+    "total": 20,
+    "next_url": null,
+    "path": "/ofertas-trabajo/",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]"
+  },
+  "error": null
+}

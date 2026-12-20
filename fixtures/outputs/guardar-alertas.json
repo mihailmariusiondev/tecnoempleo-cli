@@ -1,0 +1,144 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/alertas.php",
+    "field_names": [
+      "nombre",
+      "tecnologia[]",
+      "tecnologia_abierta",
+      "provincia[]",
+      "remoto",
+      "funciones[]",
+      "accion",
+      "boton",
+      "sistema_alerta",
+      "dia_alerta"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/alertas.php",
+        "fields": [
+          {
+            "name": "nombre",
+            "type": "text"
+          },
+          {
+            "name": "tecnologia[]",
+            "type": "select-multiple"
+          },
+          {
+            "name": "tecnologia_abierta",
+            "type": "text"
+          },
+          {
+            "name": "provincia[]",
+            "type": "select-multiple"
+          },
+          {
+            "name": "remoto",
+            "type": "checkbox"
+          },
+          {
+            "name": "funciones[]",
+            "type": "select-multiple"
+          },
+          {
+            "name": "accion",
+            "type": "hidden"
+          },
+          {
+            "name": "boton",
+            "type": "submit"
+          }
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/profesionales/alertas.php",
+        "fields": [
+          {
+            "name": "accion",
+            "type": "hidden"
+          },
+          {
+            "name": "sistema_alerta",
+            "type": "radio"
+          },
+          {
+            "name": "sistema_alerta",
+            "type": "radio"
+          },
+          {
+            "name": "sistema_alerta",
+            "type": "radio"
+          },
+          {
+            "name": "dia_alerta",
+            "type": "select-one"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "guardar-alertas.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/alertas.php",
+        "method": "POST",
+        "fields": [
+          [
+            "nombre",
+            "[redactado]"
+          ],
+          [
+            "tecnologia[]",
+            "[redactado]"
+          ],
+          [
+            "tecnologia_abierta",
+            "[redactado]"
+          ],
+          [
+            "provincia[]",
+            "[redactado]"
+          ],
+          [
+            "remoto",
+            "[redactado]"
+          ],
+          [
+            "funciones[]",
+            "[redactado]"
+          ],
+          [
+            "accion",
+            "[redactado]"
+          ],
+          [
+            "boton",
+            "[redactado]"
+          ],
+          [
+            "sistema_alerta",
+            "[redactado]"
+          ],
+          [
+            "dia_alerta",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

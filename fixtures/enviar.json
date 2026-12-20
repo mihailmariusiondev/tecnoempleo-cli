@@ -1,0 +1,10 @@
+{
+  "kind": "redacted historical confirmation excerpt",
+  "path": "/enviar.php?refer=[offer-reference]&insercion=valida",
+  "text": "Te has vinculado en la Oferta: [offer title]",
+  "evidence_scope": "Earlier authorized browser confirmation. No final POST was sent for this run.",
+  "escrituras_no_ejecutadas": {
+    "apply": "sin respuesta: no ejecutado por regla"
+  },
+  "respuesta": "sin respuesta: no ejecutado por regla"
+}

@@ -1,0 +1,200 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/ajax_controller/modal_estudios.php",
+    "query_keys": [
+      "idversion_curri",
+      "id",
+      "cmd_accion"
+    ],
+    "field_names": [
+      "idversion_curri",
+      "id",
+      "maxima",
+      "titulacion_abierta",
+      "titulo",
+      "especificaciones_otros",
+      "centro",
+      "pais",
+      "mesini",
+      "anoini",
+      "mesfin",
+      "anofin",
+      "actualmente",
+      "titulacionHidden",
+      "idtitulacionHidden",
+      "cmd_modif"
+    ],
+    "formularios_observados": [
+      {
+        "id": {},
+        "method": "POST",
+        "encoding": "application/x-www-form-urlencoded",
+        "path": "/profesionales/ajax_controller/modal_estudios.php",
+        "query_keys": [],
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden"
+          },
+          {
+            "name": "id",
+            "type": "hidden"
+          },
+          {
+            "name": "maxima",
+            "type": "select-one",
+            "required": true,
+            "options": 1
+          },
+          {
+            "name": "titulacion_abierta",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "titulo",
+            "type": "hidden"
+          },
+          {
+            "name": "especificaciones_otros",
+            "type": "textarea",
+            "maximum": 1000
+          },
+          {
+            "name": "centro",
+            "type": "text"
+          },
+          {
+            "name": "pais",
+            "type": "select-one",
+            "required": true,
+            "options": 1
+          },
+          {
+            "name": "mesini",
+            "type": "select-one",
+            "required": true,
+            "options": 13
+          },
+          {
+            "name": "anoini",
+            "type": "select-one",
+            "required": true,
+            "options": 93
+          },
+          {
+            "name": "mesfin",
+            "type": "select-one",
+            "options": 13
+          },
+          {
+            "name": "anofin",
+            "type": "select-one",
+            "options": 93
+          },
+          {
+            "name": "actualmente",
+            "type": "checkbox"
+          },
+          {
+            "name": "titulacionHidden",
+            "type": "hidden"
+          },
+          {
+            "name": "idtitulacionHidden",
+            "type": "hidden"
+          },
+          {
+            "name": "cmd_modif",
+            "type": "submit"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "modal_estudios.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/ajax_controller/modal_estudios.php",
+        "method": "POST",
+        "fields": [
+          [
+            "idversion_curri",
+            "[redactado]"
+          ],
+          [
+            "id",
+            "[redactado]"
+          ],
+          [
+            "maxima",
+            "[redactado]"
+          ],
+          [
+            "titulacion_abierta",
+            "[redactado]"
+          ],
+          [
+            "titulo",
+            "[redactado]"
+          ],
+          [
+            "especificaciones_otros",
+            "[redactado]"
+          ],
+          [
+            "centro",
+            "[redactado]"
+          ],
+          [
+            "pais",
+            "[redactado]"
+          ],
+          [
+            "mesini",
+            "[redactado]"
+          ],
+          [
+            "anoini",
+            "[redactado]"
+          ],
+          [
+            "mesfin",
+            "[redactado]"
+          ],
+          [
+            "anofin",
+            "[redactado]"
+          ],
+          [
+            "actualmente",
+            "[redactado]"
+          ],
+          [
+            "titulacionHidden",
+            "[redactado]"
+          ],
+          [
+            "idtitulacionHidden",
+            "[redactado]"
+          ],
+          [
+            "cmd_modif",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

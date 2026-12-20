@@ -1,0 +1,84 @@
+{
+  "id": "enviocarta",
+  "action": "/enviar.php?refer=00000000000000000000&TK=",
+  "method": "POST",
+  "encoding": "multipart/form-data",
+  "fields": [
+    {
+      "name": "idversion_curri_enviar",
+      "type": "hidden",
+      "value": "100000",
+      "checked": false,
+      "required": false,
+      "maximum": null,
+      "label": ""
+    },
+    {
+      "name": "select_cartas",
+      "type": "select-one",
+      "controlId": "select_cartas",
+      "value": "no_carta",
+      "required": false,
+      "maximum": null,
+      "label": "",
+      "options": [
+        {
+          "value": "no_carta",
+          "label": "No quiero carta de presentación",
+          "selected": true
+        },
+        {
+          "value": "carta_nueva",
+          "label": "Incluir nueva carta de presentación",
+          "selected": false
+        }
+      ]
+    },
+    {
+      "name": "comentarios",
+      "type": "textarea",
+      "controlId": "comentarios",
+      "value": "",
+      "required": false,
+      "maximum": 4000,
+      "label": ""
+    },
+    {
+      "name": "gen_ia",
+      "type": "submit",
+      "value": "1",
+      "required": false,
+      "maximum": null,
+      "label": "¿Quieres generar una carta de forma automática y adaptada a este puesto?"
+    },
+    {
+      "name": "check_plant",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "required": false,
+      "maximum": null,
+      "label": "Guardar como nueva - Título"
+    },
+    {
+      "name": "plantilla_titulo",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "required": false,
+      "maximum": 100,
+      "label": ""
+    },
+    {
+      "name": "enviar",
+      "type": "submit",
+      "controlId": "btn_vinculacion",
+      "value": "Enviar Cv a esta Oferta",
+      "checked": false,
+      "required": false,
+      "maximum": null,
+      "label": ""
+    }
+  ],
+  "evidence": "Final form captured with apply --form-out; reference replaced."
+}

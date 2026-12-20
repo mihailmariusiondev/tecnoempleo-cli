@@ -1,0 +1,186 @@
+{
+ "command": [
+  "mis-cvs"
+ ],
+ "path": "/profesionales/curriculum.php",
+ "data": {
+  "path": "/profesionales/curriculum.php",
+  "http": 200,
+  "title": "Forms",
+  "headings": [],
+  "text": "BotonB2B3\nprimera\nsegundax\nEtiqueta unoEnvuelve finAB\nHidSel\nXYTexto con espaciosDG1H1\nonetwothree\nonetwo\nonetwothree\nonetwo\no\nTodasMadrid",
+  "editors": [],
+  "unresolved_catalogs": [],
+  "forms": [
+   {
+    "id": "b",
+    "fields": [
+     {
+      "name": "q",
+      "type": "text",
+      "label": "",
+      "required": false,
+      "maximum": null,
+      "value": ""
+     },
+     {
+      "name": "outside2",
+      "type": "text",
+      "label": "",
+      "required": false,
+      "maximum": null,
+      "value": "q2"
+     }
+    ]
+   },
+   {
+    "id": null,
+    "fields": [
+     {
+      "name": "e",
+      "type": "text",
+      "label": "",
+      "required": false,
+      "maximum": null,
+      "value": ""
+     }
+    ]
+   },
+   {
+    "id": "pre",
+    "fields": [
+     {
+      "name": "pr",
+      "type": "select-one",
+      "label": "",
+      "required": false,
+      "maximum": null,
+      "options": [
+       {
+        "value": "",
+        "label": "Todas",
+        "selected": true
+       },
+       {
+        "value": "1",
+        "label": "Madrid",
+        "selected": false
+       }
+      ],
+      "value": ""
+     }
+    ]
+   },
+   {
+    "id": null,
+    "fields": [
+     {
+      "name": "m",
+      "type": "text",
+      "label": "",
+      "required": false,
+      "maximum": null,
+      "value": ""
+     }
+    ]
+   },
+   {
+    "id": null,
+    "fields": [
+     {
+      "name": "refer",
+      "type": "hidden",
+      "label": "",
+      "required": false,
+      "maximum": null
+     },
+     {
+      "name": "enviar",
+      "type": "submit",
+      "label": "",
+      "required": false,
+      "maximum": null,
+      "value": "Enviar"
+     }
+    ]
+   }
+  ]
+ },
+ "warnings": [
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[0].fields[0].maximum"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[0].fields[0].value"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[0].fields[1].maximum"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[1].fields[0].maximum"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[1].fields[0].value"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[1].id"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[2].fields[0].maximum"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[2].fields[0].value"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[3].fields[0].maximum"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[3].fields[0].value"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[3].id"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[4].fields[0].maximum"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[4].fields[0].value"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[4].fields[1].maximum"
+  },
+  {
+   "code": "drift",
+   "command": "mis-cvs",
+   "field": "data.forms[4].id"
+  }
+ ]
+}

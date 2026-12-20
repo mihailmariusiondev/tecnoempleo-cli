@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/exportacion-datos-xml.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "forms": [
+      {
+        "path": "/profesionales/exportacion-datos-xml.php",
+        "fields": [
+          {
+            "name": "action",
+            "type": "submit",
+            "label": "",
+            "required": false,
+            "maximum": null
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

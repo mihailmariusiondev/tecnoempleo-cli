@@ -1,0 +1,20 @@
+{
+  "capture": "live_endpoint_response_redacted",
+  "method": "POST",
+  "path": "/ayuda.php",
+  "fields": [
+    "pclave",
+    "buscar"
+  ],
+  "operation": "public help search",
+  "date": "2026-11-24",
+  "http": 200,
+  "heading_count": 2,
+  "returned_keys": [
+    "path",
+    "http",
+    "title",
+    "headings",
+    "text"
+  ]
+}

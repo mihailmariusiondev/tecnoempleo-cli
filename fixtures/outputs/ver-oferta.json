@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/oferta-ficticia/tecnologia/rf-[redactado]",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]",
+      "[redactado]",
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "reference": "[redactado]",
+    "forms": [
+      {
+        "id": null,
+        "fields": [
+          {
+            "name": "refer",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "",
+            "type": "submit",
+            "label": "",
+            "required": false,
+            "maximum": null
+          }
+        ]
+      },
+      {
+        "id": "[redactado]",
+        "fields": [
+          {
+            "name": "email_oferta",
+            "type": "email",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "",
+            "type": "submit",
+            "label": "[redactado]",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "num_wa",
+            "type": "text",
+            "label": "",
+            "required": false,
+            "maximum": null
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}

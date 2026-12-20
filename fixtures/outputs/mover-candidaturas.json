@@ -1,0 +1,101 @@
+{
+  "respuesta": "sin respuesta: no ejecutado por regla",
+  "peticion": {
+    "method": "POST",
+    "path": "/profesionales/segui.php",
+    "field_names": [
+      "carpetaorigen",
+      "cambiar",
+      "allbox",
+      "mover",
+      "mueve[]"
+    ],
+    "formularios_observados": [
+      {
+        "method": "POST",
+        "path": "/profesionales/segui.php",
+        "fields": [
+          {
+            "name": "carpetaorigen",
+            "type": "hidden"
+          },
+          {
+            "name": "cambiar",
+            "type": "hidden"
+          },
+          {
+            "name": "allbox",
+            "type": "checkbox"
+          },
+          {
+            "name": "mover",
+            "type": "select-one"
+          },
+          {
+            "name": "mueve[]",
+            "type": "checkbox"
+          },
+          {
+            "name": "mueve[]",
+            "type": "checkbox"
+          },
+          {
+            "name": "mueve[]",
+            "type": "checkbox"
+          },
+          {
+            "name": "mueve[]",
+            "type": "checkbox"
+          },
+          {
+            "name": "mueve[]",
+            "type": "checkbox"
+          },
+          {
+            "name": "mueve[]",
+            "type": "checkbox"
+          }
+        ]
+      }
+    ]
+  },
+  "evidencia": "mover-candidaturas.json",
+  "salida_esperada": {
+    "schema_version": 2,
+    "ok": true,
+    "outcome": "preview",
+    "exit_code": 0,
+    "data": {
+      "dry_run": true,
+      "transmitted": false,
+      "request": {
+        "path": "/profesionales/segui.php",
+        "method": "POST",
+        "fields": [
+          [
+            "carpetaorigen",
+            "[redactado]"
+          ],
+          [
+            "cambiar",
+            "[redactado]"
+          ],
+          [
+            "allbox",
+            "[redactado]"
+          ],
+          [
+            "mover",
+            "[redactado]"
+          ],
+          [
+            "mueve[]",
+            "[redactado]"
+          ]
+        ]
+      },
+      "form_fields": []
+    },
+    "error": null
+  }
+}

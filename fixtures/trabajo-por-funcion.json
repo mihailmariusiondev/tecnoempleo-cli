@@ -1,0 +1,21 @@
+{
+  "capture": "live_chrome_document",
+  "date": "2026-11-24",
+  "method": "GET",
+  "path": "/trabajo-funciones-profesionales.php",
+  "http": 200,
+  "candidate_navigation": true,
+  "heading_count": 3,
+  "link_count": 63,
+  "forms": [
+    {
+      "method": "GET",
+      "fields": [
+        {
+          "name": "te",
+          "type": "text"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "ok": true,
+  "outcome": "ok",
+  "exit_code": 0,
+  "data": {
+    "path": "/profesionales/ajax_controller/modal_referencias.php",
+    "http": 200,
+    "title": "[redactado]",
+    "headings": [
+      "[redactado]"
+    ],
+    "text": "[redactado]",
+    "editors": [
+      {
+        "url": "/profesionales/ajax_controller/modal_referencias.php?tipo=%5Bredactado%5D&idversion_curri=%5Bredactado%5D",
+        "label": "[redactado]"
+      },
+      {
+        "url": "/profesionales/ajax_controller/modal_referencias.php?tipo=%5Bredactado%5D&idversion_curri=%5Bredactado%5D&lang=%5Bredactado%5D",
+        "label": "[redactado]"
+      },
+      {
+        "url": "/profesionales/ajax_controller/modal_referencias.php?tipo=%5Bredactado%5D&idversion_curri=%5Bredactado%5D&lang=%5Bredactado%5D",
+        "label": "[redactado]"
+      }
+    ],
+    "unresolved_catalogs": [],
+    "forms": [
+      {
+        "id": "[redactado]",
+        "fields": [
+          {
+            "name": "idversion_curri",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "idref",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          },
+          {
+            "name": "tipo",
+            "type": "hidden",
+            "label": "",
+            "required": false,
+            "maximum": null
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}
