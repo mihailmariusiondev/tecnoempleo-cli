@@ -95,6 +95,8 @@ def main():
     search = search_schema["properties"]
     search["total"] = {"anyOf": [{"type": "null"}, {"type": "integer"}]}
     search["items"]["items"]["properties"]["company_url"] = {"type": "string"}
+    search["items"]["items"]["required"].remove("company")  # an offer can hide its company
+    schemas["ver-cv-en-texto"]["properties"]["curriculum"] = {"type": "string"}
     schemas["ver-oferta"]["properties"]["company_url"] = {"type": "string"}
     print(json.dumps({"$schema": "https://json-schema.org/draft/2020-12/schema", "$defs": schemas},
                      ensure_ascii=False, separators=(",", ":"), sort_keys=True))

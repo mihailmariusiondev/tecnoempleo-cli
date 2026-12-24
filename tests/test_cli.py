@@ -129,6 +129,14 @@ def test_a_search_returns_the_whole_page_and_says_what_is_missing(cli):
     assert data["truncated"] is True and data["next_cursor"] is None
 
 
+def test_an_offer_without_a_company_does_not_fail_the_page_and_a_filter_takes_a_comma_list(cli):
+    cli.login()
+    page = {"/ofertas-trabajo/": {"body": offer_cards(2).replace('<a class="link-muted" href="/empresa/ejemplo">Empresa Ejemplo</a>', "", 1)}}
+    code, out = cli.run("buscar-ofertas", "angular", "--filter", "en_remoto=2,3", http=page)
+    assert (code, [i["company"] for i in out["data"]["items"]]) == (0, [None, "Empresa Ejemplo"]), out
+    assert "en_remoto=%2C2%2C3%2C" in cli.requests[0]["url"]
+
+
 def test_doctor_live_is_exactly_one_account_get_and_reports_the_session_state(cli):
     cli.login()
     code, out = cli.run("doctor", "--live", http={"/profesionales/candidat.php": {"body": page_html(authenticated=True)}})
@@ -213,6 +221,15 @@ def test_applications_without_a_status_badge_parse_and_the_last_card_stops_at_th
         ["Oferta 3", "Empresa C", True, None], ["Oferta 4", "Empresa D", False, None]]
     assert not any(re.search("Resultado|NIF", line) for line in items[3]["detail"]), "the last card must not swallow the footer"
     assert all(re.search(r"\.status$|next_url$", w["field"]) for w in out.get("warnings", [])), out.get("warnings")
+
+
+def test_applications_with_the_same_title_keep_their_own_company_and_status(cli):
+    cli.login()
+    links = [{"path": f"/profesionales/leeroff5.php?refer=synthetic000000000000{n}", "label": label} for n, label in ((1, "Desarrollador"), (2, "Desarrollador"), (3, "Tester"))]
+    lines = ["Mis candidaturas", "Desarrollador", "Empresa A", "En proceso", "Desarrollador", "Empresa B", "Descartada", "Tester", "Empresa C", "En proceso", "Resultado: 1-3 de 3 Candidaturas"]
+    code, out = cli.run("mis-candidaturas", http={"/profesionales/segui.php": {"body": page_html(authenticated=True, nav_links=links, main_lines=lines)}})
+    assert code == 0, out
+    assert [(i["reference"][-1], i["company"], i["status"]) for i in out["data"]["items"]] == [("1", "Empresa A", "En proceso"), ("2", "Empresa B", "Descartada"), ("3", "Empresa C", "En proceso")]
 
 
 def test_drift_offline_checks_every_fixture(cli):
@@ -737,6 +754,51 @@ def test_confirm_reports_an_unconfirmed_write_when_the_page_does_not_show_the_ne
     code, out = cli.run("guardar-cv-en-texto", "--cv", "7", "--confirm", "--fields", str(fields), http={CVTXT: cvtxt_page("old")})
     assert unconfirmed(code, out, "ver-cv-en-texto")
     assert len(cli.sent()) == 1
+
+
+@pytest.mark.parametrize("fields, kept, line, exits, verified", [
+    ({"nivel": "2"}, {"nivel": "1"}, "Página 2", 6, None),  # the site kept 1; the 2 is elsewhere on the page
+    ({"nivel": "2"}, {"nivel": "2"}, "", 0, True),
+    ({"nivel": "2"}, {"nivel": ""}, "Página 2", 0, False),  # a blank form and a bare number: not proven
+    ({"nivel": "2", "nota": "Nota de ejemplo"}, {"nivel": "2", "nota": ""}, "", 0, False),  # one of two read back
+    ({"nivel": "2", "nota": ""}, {"nivel": "2", "nota": ""}, "", 0, True),
+])
+def test_confirm_is_verified_only_when_every_field_reads_back(cli, tmp_path, fields, kept, line, exits, verified):
+    cli.login()
+    file = tmp_path / "f.json"
+    file.write_text(json.dumps(fields))
+    path = "/profesionales/carta_de_presentacion.php"
+
+    def page():
+        values = {"nivel": "1", "nota": "", **(kept if cli.sent() else {})}
+        inputs = [{"name": n, "type": "text", "value": v} for n, v in values.items()] + [{"name": "cmd_anadir", "type": "submit", "value": "Guardar"}]
+        return {"body": page_html(authenticated=True, forms=[{"method": "POST", "action": path, "fields": inputs}], main_lines=[line])}
+
+    code, out = cli.run("guardar-carta-de-presentacion", "--confirm", "--fields", str(file), http={path: page})
+    assert (code, len(cli.sent())) == (exits, 1), out
+    assert exits == 6 or out["data"]["verified"] is verified, out
+
+
+def test_ver_cv_en_texto_returns_the_text_as_one_field(cli):
+    cli.login()
+    code, out = cli.run("ver-cv-en-texto", "--cv", "7", http={CVTXT: cvtxt_page("Synthetic CV")})
+    assert (code, out["data"]["curriculum"]) == (0, "Synthetic CV"), out
+
+
+@pytest.mark.parametrize("argv", [("auth", "--help"), ("auth", "login", "--help"), ("auth", "status", "-h")])
+def test_auth_help_prints_help(cli, argv):
+    code, out = cli.run(*argv)
+    assert code == 0 and out.startswith("Usage: tecnoempleo auth login") and cli.requests == []
+
+
+def test_a_wrong_call_gets_a_way_forward(cli):
+    assert cli.run("doctor")[1]["data"]["next_command"] == "tecnoempleo auth login"
+    cli.login()
+    assert cli.run("doctor")[1]["data"]["next_command"] == "tecnoempleo doctor --live"
+    code, out = cli.run("search", "angular", "--limit", "5")
+    assert (code, out["error"]["next_step"]) == (2, "Did you mean `tecnoempleo buscar-ofertas angular --limit 5`?")
+    code, out = cli.run("buscar-ofertas", "angular", "--filter", "remoto=1")
+    assert code == 2 and "remoto=1" in out["error"]["message"] and cli.requests == []
 
 
 def test_confirm_needs_fields_and_refuses_dry_run_and_never_goes_to_a_non_form_route(cli, tmp_path):

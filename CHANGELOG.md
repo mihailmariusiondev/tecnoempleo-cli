@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `mis-candidaturas`: two applications with the same title each keep their own company and status. Both used to carry the first one's.
+- `--confirm` no longer reports `verified: true` for a value the site did not keep: a form that shows another value is unconfirmed (exit 6) even if the new one appears elsewhere on the page, a bare number in the page text proves nothing, and `verified` is true only when every field read back.
+- `buscar-ofertas`: an offer without a company no longer fails the whole page, `--filter en_remoto=2,3` works as documented, and a refused filter is named.
+- `ver-cv-en-texto` returns the CV text as `curriculum`. `auth --help` and `auth login --help` print help, and `search` names `buscar-ofertas`. `doctor` gives `next_command`.
 - A write that Tecnoempleo refuses with a 403, 429 or challenge is no longer reported as not sent: it may have landed. It ends in exit 6, `outcome` `unconfirmed`, `error.code` `upstream`, `write_happened` `"unknown"`, never retryable, and `next_step` names the command that reads it back. A timeout, a 5xx or a read-back that does not show the change, which were exit 4 `write_unverified` with `write_happened` null, now end the same way, and so does Ctrl+C, SIGTERM or a local error (a full disk) once the write left. `marcar-notificaciones-leidas --confirm` counts as the write it is: never repeated, a lost answer is unconfirmed, and a redirect to the sign-in is exit 3 instead of success.
 - Another account in the user's Chrome never replaces the saved one by itself: the CV ids on the account's own pages are kept in `account.json`, and a renewal needs one of them on Chrome's account page. `auth login` is the deliberate switch.
 - `buscar-ofertas`, `ofertas-por-tecnologia` and `mis-candidaturas` always carry `truncated` and `next_cursor`, and `--cursor` is accepted for `--page`. `next_url` stays.

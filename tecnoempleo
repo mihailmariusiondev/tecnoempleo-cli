@@ -12,6 +12,7 @@ import math
 import os
 import platform
 import re
+import shlex
 import signal
 import sys
 import time
@@ -381,14 +382,15 @@ def application_results(page, page_number, limit):
     # Past the last page the site renders the last page again with its own number active.
     if page["activePage"] and page["activePage"] != page_number:
         return {"items": [], "items_on_page": 0, "past_last_page": True, "last_page": page["activePage"], "next_url": None, "truncated": False, "next_cursor": None, "text": None}
-    lines, entries = page["text"].split("\n"), []
+    lines, entries, after = page["text"].split("\n"), [], 0
     for reference, title in links.items():
         if not title:
             continue
-        start = lines.index(title) if title in lines else -1
+        start = lines.index(title, after) if title in lines[after:] else -1  # two applications can carry the same title
         # The last card ends at the «Resultado: 7-12 de 36 Candidaturas» footer, not 14 lines later (certificate text follows).
         end = next((i for i, line in enumerate(lines) if i > start and (line in links.values() or re.match(r"Resultado: ", line))), -1)
         detail = [] if start < 0 else lines[start + 1:start + 14 if end < 0 else end]
+        after = max(after, start + 1)
         # «(Oferta externa)»: the click only registered on Tecnoempleo; the employer ATS form is separate.
         entries.append({"reference": reference, "title": title, "company": re.sub(r"\s*\(Oferta externa\)$", "", detail[0], flags=re.I) if detail else None,
                         "external": any(re.search(r"\(Oferta externa\)", line, re.I) for line in detail),
@@ -438,12 +440,14 @@ def search_query(keyword, filters, page):
         raise usage("Provide the keyword once.")
     query = [("te", keyword)] if keyword else []
     for name, values in filters.items():
+        if name in MULTI_SEARCH_KEYS:
+            values = [part for value in values for part in value.split(",")]
         if name in MULTI_SEARCH_KEYS and all(re.fullmatch(r"[0-9]+", v) for v in values):
             query.append((name, "," + ",".join(dict.fromkeys(values)) + ","))
         elif (name == "te" or name in TOGGLE_SEARCH_KEYS and values[0] == "1") and len(values) == 1:
             query.append((name, values[0]))
         else:
-            raise usage("Invalid filter name or value. See tecnoempleo buscar-empleo.")
+            raise usage(f"Invalid filter {name}={','.join(values)}. See tecnoempleo buscar-empleo.")
     if page:
         query.append(("pagina", page))
     return "?" + form_encode(query) if query else ""
@@ -645,14 +649,17 @@ def confirm_write(browser, form, fields, submit, path, account):
         raise unconfirmed("the page could not be read again (" + error.args[0] + ").") from None
     checked = 0
     flat = lambda x: re.sub(r"\r\n|\r", "\n", str(x)).strip()
+    values = lambda xs: sorted(filter(None, map(flat, xs)))
     for name, given in fields.items():
-        want = sorted(flat(x) for x in (given if isinstance(given, list) else [given]))
-        seen = [sorted(flat(x) for x in field_values(f, name)) for f in page.get("forms", []) if any(x.get("name") == name for x in f["fields"])]
-        if want in seen or (any(want) and all(flat(x) in flat(page.get("text") or "") for x in want if x)):  # shown in the form, or in the page text (a list the add form fills)
+        want = values(given if isinstance(given, list) else [given])
+        seen = [values(field_values(f, name)) for f in page.get("forms", []) if any(x.get("name") == name for x in f["fields"])]
+        if want in seen:
             checked += 1
-        elif any(any(v for v in row) for row in seen):  # another non-empty value: the old one is still there
+        elif any(seen):  # another non-empty value: the old one is still there
             raise unconfirmed(f"the page shows another value for {name}.")
-    return {"dry_run": False, "transmitted": True, "verified": checked > 0, "request": shown, "checked_fields": checked}
+        elif want and all(not x.isdigit() and x in flat(page.get("text") or "") for x in want):  # a list the add form fills; a bare code proves nothing, digits are all over a page
+            checked += 1
+    return {"dry_run": False, "transmitted": True, "verified": checked == len(fields), "request": shown, "checked_fields": checked}
 
 
 def perform(command, args, flags):
@@ -751,7 +758,8 @@ def perform(command, args, flags):
                 raise unavailable("The CV editor form is unavailable.")
             if flags.get("editor"):
                 hydrate_editors(page, read)
-            return {**safe_page(page, target), "editors": editor_links(page), "unresolved_catalogs": page.get("unresolved_catalogs", []), "forms": [
+            cv_text = [f["value"] for form in page["forms"] for f in form["fields"] if f["name"] == "curriculum" and f["type"] == "textarea"]
+            return {**safe_page(page, target), **({"curriculum": cv_text[0]} if cv_text else {}), "editors": editor_links(page), "unresolved_catalogs": page.get("unresolved_catalogs", []), "forms": [
                 {"id": f["id"], "fields": [{**row, **({} if row["type"] == "hidden" else {"value": next((x.get("value") for x in f["fields"] if x["name"] == row["name"] and x["type"] == row["type"]), None)})}
                                            for row in form_fields(f)]} for f in page["forms"]]}
         if command == "filters":
@@ -973,6 +981,8 @@ def doctor(live):
             return {"path": account, "http": page["status"], "authenticated": bool(page["authenticated"])}
 
         data["live"] = browser_session(run)
+    data["next_command"] = "tecnoempleo doctor" if data["state"]["cooldown_seconds_left"] else "tecnoempleo auth login" if not transport.jar_file().exists() else \
+        "tecnoempleo mis-candidaturas" if live else "tecnoempleo doctor --live"
     return data
 
 
@@ -1075,6 +1085,8 @@ def run(argv):
         return success(doctor(live))
     if command == "auth":
         operation, *rest = args or [None]
+        if any(x in HELP_FLAGS for x in args):
+            return print(f"Usage: tecnoempleo auth {SETUP['auth'][0]}\n\n{SETUP['auth'][1]}")
         if operation not in ("login", "status", "logout"):
             raise usage("Usage: tecnoempleo auth login [--cookie-file FILE|-] | status | logout")
         if operation == "login":
@@ -1119,8 +1131,7 @@ def run(argv):
             raise bad_flag("drift", next(x for x in args if x != "--live"), full)
         return success(drift(live))
     if command not in NATIVE:
-        raise CliError(2, f"Unknown command {command!r}. Use --help.",
-                       next_step=usage_hint(full, f"invalid choice: '{command}' (choose from {', '.join(['doctor', 'selftest', 'drift', 'auth', *NATIVE])})"))
+        raise CliError(2, f"Unknown command {command!r}. Use --help.", next_step=f"Did you mean `{shlex.join(['tecnoempleo', 'buscar-ofertas', *args])}`?" if command == "search" else usage_hint(full, f"invalid choice: '{command}' (choose from {', '.join(['doctor', 'selftest', 'drift', 'auth', *NATIVE])})"))
     if any(x in HELP_FLAGS for x in args):
         return print(help_text(command))
     entry = NATIVE[command]
