@@ -281,7 +281,7 @@ class Browser:
         if 300 <= reply.status < 400 and reply.status != 304 and (writing or probe.suggestion):
             return {"redirected": True, "redirect": {"statusCode": reply.status, "headers": reply.headers}}
         if reply.status != 200:
-            raise failed(4, "Tecnoempleo returned an unexpected response.", reply.status, None, reply.status >= 500 or reply.status == 408)
+            raise failed(4, "Tecnoempleo returned an unexpected response.", reply.status, None, not 400 <= reply.status < 500 or reply.status == 408)
         if catalog:
             return {"status": 200, "catalog_options": catalog_options(reply.text)}
         known = known_cvs()

@@ -631,7 +631,7 @@ def test_apply_send_never_repeats_a_post_and_reports_an_unconfirmed_write(cli, t
     assert code == 3 and len(cli.sent()) == 1
 
 
-@pytest.mark.parametrize("reply,exits", [({"status": 403}, 6), ({"status": 429}, 6), ({"body": "<title>Just a moment...</title>"}, 6), (None, 6), ({"status": 401}, 3), ({"status": 404}, 4)])
+@pytest.mark.parametrize("reply,exits", [({"status": 403}, 6), ({"status": 429}, 6), ({"body": "<title>Just a moment...</title>"}, 6), (None, 6), ({"status": 201}, 6), ({"status": 304}, 6), ({"status": 401}, 3), ({"status": 404}, 4)])
 def test_a_refused_write_may_have_landed_and_a_plain_refusal_did_not(cli, tmp_path, reply, exits):
     cli.login()
     args, reference = apply_args(tmp_path, "--send")
@@ -644,7 +644,7 @@ def test_a_refused_write_may_have_landed_and_a_plain_refusal_did_not(cli, tmp_pa
         code, out = cli.run(*argv, profile=cli.chrome_profile(session="newer"), http=http)
         assert unconfirmed(code, out, read) if exits == 6 else (code, out["error"]["write_happened"]) == (exits, False), (argv, out)
         assert len(cli.sent()) == (argv[0] != "marcar-notificaciones-leidas") and cli.reads().count("/profesionales/notificaciones.php") <= 1  # never repeated
-        if exits == 6 and reply:  # the refusal started a cool-down: the next write is not sent and says so
+        if exits == 6 and reply and reply.get("status") not in (201, 304):  # the refusal started a cool-down: the next write is not sent and says so
             code, out = cli.run(*argv, http=http)
             assert (code, out["error"]["write_happened"], cli.requests) == (5, False, [])
         (cli.tmp / "tecnoempleo-cli/rate").unlink()
