@@ -12,6 +12,7 @@ import math
 import os
 import platform
 import re
+import signal
 import sys
 import time
 import traceback
@@ -589,9 +590,7 @@ def send_plan(browser, plan):
         return browser.read(ROUTES["applications"], account=True)
 
     def unconfirmed(http):
-        error = CliError(4, "Application outcome unconfirmed. Check the candidate list before retrying.", http)
-        error.write_unknown = True
-        return error
+        return CliError(4, "Application outcome unconfirmed. Check the candidate list before retrying.", http)
 
     if contains(listing()):
         return {"offer": offer, "reference": reference, "status": "skipped", "reason": "already_applied"}
@@ -638,9 +637,7 @@ def confirm_write(browser, form, fields, submit, path, account):
     browser.send_form(request["path"], request["body"] if request["body"] is not None else request["fields"], FORM_ROUTES, account)
 
     def unconfirmed(why):
-        error = CliError(4, "Form sent but " + why + " Read the page before any retry.")
-        error.write_unknown = True
-        return error
+        return CliError(4, "Form sent but " + why + " Read the page before any retry.")
 
     try:
         page = browser.read(path, account=account)
@@ -1151,18 +1148,20 @@ def run(argv):
 
 def main():
     getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # a stopped write still gets its envelope
+    transport.write_sent = False
     try:
         return run([a for a in sys.argv[1:] if a not in ("--json", "--soft-drift")]) or 0
-    except Exception as error:
-        known = isinstance(error, CliError)
-        unknown = known and error.write_unknown
+    except (Exception, KeyboardInterrupt) as error:
+        known, interrupted = isinstance(error, CliError), isinstance(error, KeyboardInterrupt)
+        unknown = transport.write_sent
         code = 6 if unknown else error.code if known else 1
         name, retryable, next_step = EXITS.get(code, EXITS[1])
-        if not known:
+        if not known and not interrupted:
             traceback.print_exc()
         outcome = "drift" if known and error.drift else name
         emit({"schema_version": 2, "ok": False, "outcome": outcome, "exit_code": code, "data": None, "error": {
-            "code": "upstream" if unknown else outcome, "message": error.args[0] if known else "Local Tecnoempleo CLI failure.", "retryable": retryable,
+            "code": "upstream" if unknown else outcome, "message": error.args[0] if known else "Interrupted." if interrupted else "Local Tecnoempleo CLI failure.", "retryable": retryable,
             "write_happened": "unknown" if unknown else False,
             "next_step": f"Check it with `tecnoempleo {read_back(sys.argv)}` before any retry (after the cool-down, if one started: tecnoempleo doctor shows it). Never resend automatically." if unknown else (error.next_step if known and error.next_step else next_step),
             "http": error.http if known else None, **({"details": error.details} if known and error.details is not None else {})}})

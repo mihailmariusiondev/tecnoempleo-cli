@@ -1,6 +1,8 @@
 """Offline suite, one test per behaviour of the former Node suite: no sockets, no Chrome (conftest.py fakes the socket layer and the cookie store)."""
 import json
+import os
 import re
+import signal
 import socket
 import stat
 import sys
@@ -472,8 +474,8 @@ def test_chrome_profile_a_rejected_session_is_replaced_from_the_profile_and_the_
     cli.login()
     code, out = cli.run("mis-candidaturas", profile=cli.chrome_profile(session="newer"), http={"/profesionales/segui.php": LOGGED_OUT})
     assert code == 3 and "redirected or did not confirm" in out["error"]["message"]
-    assert len(cli.requests) == 2
-    assert "PHPSESSID=fake-session" in cli.requests[0]["cookie"] and "PHPSESSID=newer" in cli.requests[1]["cookie"]
+    assert cli.reads() == ["/profesionales/segui.php", "/profesionales/candidat.php", "/profesionales/segui.php"]  # with no account on record: the account page signs the new id in
+    assert "PHPSESSID=fake-session" in cli.requests[0]["cookie"] and "PHPSESSID=newer" in cli.requests[2]["cookie"]
 
 
 def test_a_session_id_the_server_does_not_know_yet_is_the_ecuenta_handshake_read_again_with_the_issued_id_not_the_profile_copy(cli):
@@ -499,13 +501,24 @@ def test_another_account_in_the_user_chrome_never_replaces_the_saved_one(cli, ja
         jar.unlink()
     for other in ({"body": account_page(9)}, LOGGED_OUT, {"status": 500}, None):  # someone else's, dead, or no answer: not shown to be the same account
         code, out = cli.run("mis-candidaturas", profile=cli.chrome_profile(session="newer"), http={segui: ended, account: other})
-        assert code == 3 and "same account" in out["error"]["message"] and "auth login" in out["error"]["next_step"], out
+        assert code == 3 and "same account" in out["error"]["message"] and "If you replaced your CVs" in out["error"]["next_step"] and "auth login" in out["error"]["next_step"], out
         assert not jar.exists() if not jar_kept else "newer" not in jar.read_text()
     replies = iter([{"status": 302, "headers": {"location": "candidat.php?ecuenta=2"}, "setCookie": ["PHPSESSID=newer-issued; Path=/"]}, {"body": account_page(7)}])
     code, out = cli.run("mis-candidaturas", profile=cli.chrome_profile(session="newer"), http={segui: ended, account: lambda: next(replies)})
     assert code == 0 and "PHPSESSID=newer-issued" in cli.requests[-1]["cookie"] and json.loads(record.read_text()) == ["7", "8"], out
     cli.run("auth", "login", profile=cli.chrome_profile(session="other"))  # the deliberate switch forgets the account on record
     assert not record.exists()
+
+
+def test_a_first_renewal_with_no_account_on_record_signs_the_chrome_session_id_in(cli):
+    cli.login()
+    account = iter([{"status": 302, "headers": {"location": "candidat.php?ecuenta=2"}, "setCookie": ["PHPSESSID=issued; Path=/"]}, {"body": account_page(7)}])
+
+    def segui():
+        cookie = cli.requests[-1]["cookie"]
+        return {"body": account_page(7)} if "PHPSESSID=issued" in cookie else {"status": 302, "headers": {"location": "segui.php?ecuenta=2"}} if "newer" in cookie else LOGGED_OUT
+    code, out = cli.run("mis-candidaturas", profile=cli.chrome_profile(session="newer"), http={"/profesionales/segui.php": segui, "/profesionales/candidat.php": lambda: next(account)})
+    assert code == 0 and len(cli.requests) == 4, out
 
 
 def test_a_block_while_asking_whose_session_it_is_starts_the_cooldown(cli):
@@ -642,6 +655,48 @@ def test_a_write_from_a_copy_that_is_not_installed_was_not_sent(cli, monkeypatch
     monkeypatch.setattr("cli_session.installed.INSTALLS", cli.tmp)
     code, out = cli.run("marcar-notificaciones-leidas", "--confirm")
     assert (code, out["error"]["write_happened"], cli.requests) == (4, False, [])
+
+
+@pytest.mark.parametrize("stop", ["disk", "bug", "interrupt", "sigterm"])
+def test_a_write_cut_short_by_anything_still_ends_in_the_exit_6_envelope(cli, tmp_path, monkeypatch, stop):
+    cli.login()
+    fields = tmp_path / "f.json"
+    fields.write_text(json.dumps({"curriculum": "Synthetic CV"}))
+
+    def reply():
+        if cli.sent() and stop == "bug":
+            raise ZeroDivisionError
+        if cli.sent() and stop == "sigterm":
+            os.kill(os.getpid(), signal.SIGTERM)
+        if cli.sent() and stop == "interrupt":
+            raise KeyboardInterrupt
+        page = cvtxt_page()["body"]
+        return {"body": page.replace("<main>", '<a href="/profesionales/sessionabandon.php">Salir</a><a href="/profesionales/curriculum.php?idversion_curri=7">CV</a><main>') if cli.sent() else page}
+    real = cli.m.transport.save_jar
+
+    def save(path, entries):
+        if path.name == "account.json":
+            raise OSError(28, "No space left on device")
+        real(path, entries)
+    monkeypatch.setattr(cli.m.transport, "save_jar", save)
+    monkeypatch.setattr(cli.m.transport.Browser, "send_form", lambda self, path, body, routes, account=True: self.read(path, update_body=body, application_write=True, account=True))  # the disk case needs a signed-in page
+    old = signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(RuntimeError("nobody turned SIGTERM into an envelope")))
+    try:
+        code, out = cli.run("guardar-cv-en-texto", "--cv", "7", "--confirm", "--fields", str(fields), http={CVTXT: reply})
+        assert unconfirmed(code, out, "ver-cv-en-texto") and len(cli.sent()) == 1, out
+        if stop != "disk":  # the same stop in a read wrote nothing
+            monkeypatch.setattr(cli, "sent", lambda: True)
+            code, out = cli.run("ver-cv-en-texto", "--cv", "7", http={CVTXT: reply})
+            assert (code, out["error"]["write_happened"]) == (1, False)
+    finally:
+        signal.signal(signal.SIGTERM, old)
+
+
+@pytest.mark.parametrize("location", ["../finsesion.php?r=c", "notificaciones.php?ecuenta=2"])
+def test_a_get_write_sent_to_the_sign_in_did_not_happen(cli, location):
+    cli.login()
+    code, out = cli.run("marcar-notificaciones-leidas", "--confirm", http={"/profesionales/notificaciones.php": {"status": 302, "headers": {"location": location}}})
+    assert (code, out["ok"], out["error"] and out["error"]["write_happened"], len(cli.requests)) == (3, False, False, 1), out
 
 
 def test_a_refused_help_search_is_a_read_and_keeps_exit_5(cli):

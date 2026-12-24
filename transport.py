@@ -24,8 +24,11 @@ class CliError(Exception):
     def __init__(self, code, message, http=None, next_step=None):
         super().__init__(message)
         self.code, self.http, self.next_step = code, http, next_step
-        self.write_unknown = self.drift = False
+        self.drift = False
         self.details = self.response_field = None
+
+
+write_sent = False  # a write left and nothing has proven that it was refused: whatever stops the command now is exit 6 (`main`)
 
 
 def config_file():
@@ -72,12 +75,13 @@ def cv_ids(page):
     return {Url(link["path"], ORIGIN).get("idversion_curri") for link in page["links"] if link["path"].startswith("/profesionales/curriculum.php?")} - {None}
 
 
-def same_account(_saved, fresh):
-    """Before the user's Chrome session replaces the saved one: its account page must link to a CV seen on the account on record; with none on record it is accepted."""
+def same_account(saved, fresh):
+    """Before the user's Chrome session replaces the saved one: its account page must link to a CV seen on the account on record. With none on record it is accepted,
+    after the site has signed its session id in: the repeated read has no other chance for that."""
     if not any(e["name"] == "te_sesion_token" for e in fresh):
         return False
     known = known_cvs()
-    if not known:
+    if not known and not saved:
         return True
     jar, seen = jar_from_entries(fresh), set()
     try:
@@ -91,9 +95,9 @@ def same_account(_saved, fresh):
                 break
     except OSError:
         pass
-    if not known & seen:
+    if known and not known & seen:
         raise CliError(3, "The saved Tecnoempleo session ended, and the one in the user's Chrome could not be shown to belong to the same account. It was not taken.", None,
-                       "Open Tecnoempleo in the user's Chrome with the usual account, then retry; to switch to the account that Chrome holds, run `tecnoempleo auth login`.")
+                       "Open Tecnoempleo in the user's Chrome with the usual account, then retry. If you replaced your CVs, or want the account that Chrome holds, run `tecnoempleo auth login`.")
     fresh[:] = entries_from_jar(jar)  # with the session id the site has just issued
     return True
 
@@ -174,9 +178,9 @@ def post_body(body):
 class Probe:
     """What one answer means: the verdict cli_session acts on, and the page parsed once on the way."""
 
-    def __init__(self, url, public_read, account, signature, allow_redirect, writing, catalog):
+    def __init__(self, url, public_read, account, signature, allow_redirect, writing, catalog, write_get):
         self.url, self.public_read, self.account, self.signature = url, public_read, account, signature
-        self.allow_redirect, self.writing, self.catalog = allow_redirect, writing, catalog
+        self.allow_redirect, self.writing, self.catalog, self.write_get = allow_redirect, writing, catalog, write_get
         self.page, self.unclassified, self.suggestion, self.handshake = None, False, False, False
 
     def redirect_to(self, reply):
@@ -202,6 +206,9 @@ class Probe:
                 return "challenge"
         suggested = target and target.get("te")
         self.suggestion = bool(self.allow_redirect and target and target.origin == ORIGIN and target.pathname == self.url.pathname and suggested and suggested != self.url.get("te"))
+        # A form POST redirected with `ecuenta=` is left to its read-back: only a GET write has none, and its redirect is the sign-in below.
+        if self.writing and target and (target.pathname.endswith("/finsesion.php") or self.write_get and target.get("ecuenta")):
+            return "logged_out"
         if redirected and (self.writing or self.suggestion):
             return "ok"
         # A session cookie the server does not know yet is answered with a redirect to the same page plus `ecuenta=`: the one that carries the new
@@ -241,20 +248,26 @@ class Browser:
         writing = update_body is not None or write_get  # a write answers with a redirect to the page it came from
         write = application_write or write_get  # it changes something: the help search is a POST too, but a read
 
-        def failed(code, message, http=None, next_step=None, unknown=True):
-            error = CliError(code, message, http, next_step)
-            error.write_unknown = write and unknown
-            return error
+        def failed(code, message, http=None, next_step=None, unknown=False):
+            """The CliError; a write that certainly did not happen (`unknown` False) is no longer "sent"."""
+            global write_sent
+            if write and not unknown:
+                write_sent = False
+            return CliError(code, message, http, next_step)
 
-        probe = Probe(url, self.public_read, account, signature, allow_redirect, writing, catalog)
+        probe = Probe(url, self.public_read, account, signature, allow_redirect, writing, catalog, write_get)
         self.site.classify, self.probe = probe.classify, probe
         headers, body = headers_for(update_body is not None, catalog), None
         if update_body is not None:
             headers["Content-Type"], body = post_body(update_body)
+        global write_sent
+        write_sent = write_sent or write
         try:
             reply = self.site.request("POST" if update_body is not None else "GET", url.href, headers, body, idempotent=not write)
         except CoolingDown:
-            raise CliError(5, "Tecnoempleo cooldown is active.") from None
+            raise failed(5, "Tecnoempleo cooldown is active.") from None
+        except CliError as stop:  # no usable session: nothing was sent
+            raise failed(stop.code, stop.args[0], stop.http, stop.next_step) from None
         except Blocked as stop:
             pacer().halt(stop.verdict, stop.reply.headers.get("retry-after"))  # cli_session has written it, but not when same_account met the refusal
             raise failed(5, "Tecnoempleo returned an unclassified public redirect. Stopped without following it; cooldown saved."
@@ -284,7 +297,7 @@ class Browser:
         return self.read(path, update_body=body, application_write=True)
 
     def send_form(self, path, body, routes, account=True):
-        """The one POST of a `--confirm` write: only a candidate form route of the manifest, once, never repeated (a lost answer is write_unknown)."""
+        """The one POST of a `--confirm` write: only a candidate form route of the manifest, once, never repeated."""
         if Url(path, ORIGIN).pathname not in routes:
             raise CliError(2, "Not a candidate form route; nothing was sent.")
         return self.read(path, update_body=body, application_write=True, account=account)
