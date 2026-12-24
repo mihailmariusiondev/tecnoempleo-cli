@@ -49,6 +49,7 @@
   "total": 12,
   "next_url": "/ofertas-trabajo/?pagina=2",
   "truncated": true,
+  "next_cursor": "2",
   "note": "More pages: repeat with --page 2.",
   "path": "/ofertas-trabajo/",
   "http": 200,

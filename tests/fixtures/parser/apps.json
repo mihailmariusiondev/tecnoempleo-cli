@@ -41,6 +41,7 @@
   "past_last_page": false,
   "next_url": "/profesionales/segui.php?pagina=2",
   "truncated": true,
+  "next_cursor": "2",
   "note": "More pages: repeat with --page 2.",
   "text": "Mis candidaturas\nOferta 1\nEmpresa A (Oferta externa)\nEn proceso\nCV leído\nOferta 2\nEmpresa B\nDescartada\nResultado: 1-2 de 2\nOferta 1\nOferta 1Oferta 2\n1\n2"
  },

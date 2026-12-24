@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet --script
 # /// script
 # requires-python = ">=3.11.5"
-# dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve>=4.0", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@648fbcbd7c0f90996d227f38a3bb8a5031e7fde8"]
+# dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve>=4.0", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@37319a9a7b5d2a4323831fc526bb3875e81804bd"]
 # ///
 """Tecnoempleo candidate CLI over plain HTTP with the session of the user's Chrome profile (no browser, no sign-in): job search, applications, messages, CV forms."""
 
@@ -59,8 +59,8 @@ COMMANDS = {
 }
 
 OPTIONS = {
-    "search": {"filter": "list", "page": "string", "limit": "string"},
-    "applications": {"page": "string", "filter": "list", "limit": "string"},
+    "search": {"filter": "list", "page": "string", "cursor": "string", "limit": "string"},
+    "applications": {"page": "string", "cursor": "string", "filter": "list", "limit": "string"},
     "profile": {"cv": "string"},
     "apply": {"fields": "string", "cv": "string", "form-file": "string", "answers-file": "string", "dry-run": "flag", "send": "flag", "confirm": "flag"},
     "screening": {"url-file": "string", "fields": "string", "submit": "string", "dry-run": "flag", "live-form": "flag", "form-file": "string"},
@@ -96,6 +96,7 @@ OPTION_HELP = {
     "param": "Native query parameter NAME=VALUE, repeatable; only the route's known names",
     "filter": "Native filter NAME=VALUE, repeatable (codes from buscar-empleo)",
     "page": "Result page number, from 1",
+    "cursor": "The next_cursor of an earlier answer (the same as --page)",
     "limit": "Maximum items to return (default: the whole page)",
     "cv": "CV version number (idversion_curri); default TECNOEMPLEO_CV_ID",
     "url": "CV editor URL returned by mis-cvs",
@@ -164,7 +165,7 @@ def help_text(command=None):
             "\n\nSetup:\n" + "\n".join(line(name, args, text) for name, (args, text) in SETUP.items()) +
             "\n\nWrites preview by default; --dry-run is explicit preview. A CV editor or account form (guardar-*, anadir-*, crear-cv, mover-candidaturas...) is sent once with --confirm and --fields, then read back; apply sends with --send. Never sent: the questionnaire answer, e-mail and password change, account closure, spontaneous CV and the registration routes." +
             "\nA missing or rejected session is re-read once from the user's Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the user's Chrome." +
-            "\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options." +
+            "\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked, 6 sent but unconfirmed). COMMAND --help shows options." +
             f"\n\nAdvanced: `tecnoempleo api --help` lists the {len(endpoint_commands())} endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.")
 
 
@@ -363,7 +364,8 @@ def page_items(items, limit, next_url, number):
     cut = len(items) - len(items[:limit])
     note = f"{cut} of the {len(items)} items on this page were left out by --limit {limit}: repeat it without --limit before going to next_url." if cut else \
         f"More pages: repeat with --page {number + 1}." if next_url else None
-    return {"items": items[:limit], "items_on_page": len(items), "next_url": next_url, "truncated": bool(note), **({"note": note} if note else {})}
+    return {"items": items[:limit], "items_on_page": len(items), "next_url": next_url, "truncated": bool(note),
+            "next_cursor": str(number + 1) if next_url and not cut else None, **({"note": note} if note else {})}
 
 
 STATUSES = re.compile(r"(?:Pendiente de leer|En proceso|Descartad[oa]|Finalizad[oa]|Preseleccionad[oa]|Seleccionad[oa]|CV leído|Proceso finalizado)\b", re.I)
@@ -377,7 +379,7 @@ def application_results(page, page_number, limit):
             links[target.get("refer")] = link["label"]
     # Past the last page the site renders the last page again with its own number active.
     if page["activePage"] and page["activePage"] != page_number:
-        return {"items": [], "items_on_page": 0, "past_last_page": True, "last_page": page["activePage"], "next_url": None, "truncated": False, "text": None}
+        return {"items": [], "items_on_page": 0, "past_last_page": True, "last_page": page["activePage"], "next_url": None, "truncated": False, "next_cursor": None, "text": None}
     lines, entries = page["text"].split("\n"), []
     for reference, title in links.items():
         if not title:
@@ -596,13 +598,7 @@ def send_plan(browser, plan):
     page = browser.read(offer_route(offer), account=True)
     if not any(f["method"] == "GET" and f["action"] == "/validacion_enviar.php" and any(x["name"] == "refer" and x["value"] == reference for x in f["fields"]) for f in page["forms"]):
         return {"offer": offer, "reference": reference, "status": "skipped", "reason": "offer_unavailable"}
-    try:
-        browser.send_application(plan["request"]["path"], plan["request"]["body"] if plan["request"]["body"] is not None else plan["request"]["fields"])
-    except CliError as error:
-        # 403/429/challenge, a 4xx or a refused route answered without taking the POST; the rest may have landed.
-        if not error.write_unknown:
-            raise
-        raise unconfirmed(error.http) from None
+    browser.send_application(plan["request"]["path"], plan["request"]["body"] if plan["request"]["body"] is not None else plan["request"]["fields"])
     try:
         if contains(listing()):
             return {"offer": offer, "reference": reference, "status": "sent", "verified": True}
@@ -670,6 +666,8 @@ def perform(command, args, flags):
     fields = fields_from_file(flags.get("fields"))
     filters = fields_from_args(flags.get("filter"))
     limit = int(digits(flags["limit"], "Limit")) if "limit" in flags else None
+    if "cursor" in flags:
+        flags = {**flags, "page": flags["cursor"]}
     number = int(digits(flags.get("page", "1"), "Page"))
     path = None
     if command in ("offer", "apply", "registration-preview"):
@@ -765,7 +763,7 @@ def perform(command, args, flags):
             target = ROUTES["search"] + search_query(args[0] if args else None, filters, flags.get("page"))
             page = read(target, allow_redirect=True)
             if page.get("redirected"):
-                return {"items": [], "items_on_page": 0, "total": 0, "next_url": None, "truncated": False, "redirected": True,
+                return {"items": [], "items_on_page": 0, "total": 0, "next_url": None, "truncated": False, "next_cursor": None, "redirected": True,
                         "note": "No results: the site redirects an empty search to a different suggested keyword."}
             if not page["cards"] and offer_links(page):
                 raise drift_error("buscar-ofertas", "page.cards")
@@ -881,7 +879,8 @@ def native_endpoint(entry, args, flags):
 
         def run(browser):
             page = browser.read(path)
-            return {**safe_page(page, path), "items": offer_links(page), "next_url": next_page(page, lambda u: u.pathname == ROUTES["search"], "pagina", 1)}
+            next_url = next_page(page, lambda u: u.pathname == ROUTES["search"], "pagina", 1)
+            return {**safe_page(page, path), "items": offer_links(page), "next_url": next_url, "truncated": bool(next_url), "next_cursor": None}  # no --page here
 
         return browser_session(run, public_read=True)
     if handler in ("offer-preview", "preview"):
@@ -944,7 +943,15 @@ EXITS = {
     3: ("session", True, "Open Tecnoempleo once in the user's Chrome (signed in), then retry."),
     4: ("unavailable", False, "Tecnoempleo failed, rejected the request or the resource is unavailable. Read the message; do not retry blindly."),
     5: ("blocked", False, "Stop. Wait out the challenge, rate limit, cooldown or the other running command before any retry."),
+    6: ("unconfirmed", False, "A write was sent and Tecnoempleo gave no plain yes or no: it may have landed. Read it back, never resend it."),
 }
+
+
+def read_back(argv):
+    """The command that reads the page a write goes to; an application shows in mis-candidaturas."""
+    path = lambda route: route.split(" ")[1].split("?")[0]
+    route = next((NATIVE[a]["route"] for a in argv if a in NATIVE), "POST /")
+    return next((e["command"] for e in INVENTORY["routes"] if e["classification"] == "read" and e["route"].startswith("GET ") and path(e["route"]) == path(route)), "mis-candidaturas")
 
 
 def doctor(live):
@@ -1090,6 +1097,7 @@ def run(argv):
             raise usage(f"auth {operation} takes no arguments.")
         if operation == "logout":
             transport.jar_file().unlink(missing_ok=True)
+            transport.account_file().unlink(missing_ok=True)
             return success({"file": str(transport.jar_file()), "present": False})
         names = transport.cookie_names()
         return success({"file": str(transport.jar_file()), "present": bool(names), "cookie_names": names, "transport": "http"})
@@ -1147,15 +1155,16 @@ def main():
         return run([a for a in sys.argv[1:] if a not in ("--json", "--soft-drift")]) or 0
     except Exception as error:
         known = isinstance(error, CliError)
-        code = error.code if known else 1
+        unknown = known and error.write_unknown
+        code = 6 if unknown else error.code if known else 1
         name, retryable, next_step = EXITS.get(code, EXITS[1])
         if not known:
             traceback.print_exc()
-        outcome = "write_unverified" if known and error.write_unknown else "drift" if known and error.drift else name
+        outcome = "drift" if known and error.drift else name
         emit({"schema_version": 2, "ok": False, "outcome": outcome, "exit_code": code, "data": None, "error": {
-            "code": outcome, "message": error.args[0] if known else "Local Tecnoempleo CLI failure.", "retryable": retryable and not (known and error.write_unknown),
-            "write_happened": None if known and error.write_unknown else False,
-            "next_step": "Check mis-candidaturas before any retry; never resend automatically." if known and error.write_unknown else (error.next_step if known and error.next_step else next_step),
+            "code": "upstream" if unknown else outcome, "message": error.args[0] if known else "Local Tecnoempleo CLI failure.", "retryable": retryable,
+            "write_happened": "unknown" if unknown else False,
+            "next_step": f"Check it with `tecnoempleo {read_back(sys.argv)}` before any retry (after the cool-down, if one started: tecnoempleo doctor shows it). Never resend automatically." if unknown else (error.next_step if known and error.next_step else next_step),
             "http": error.http if known else None, **({"details": error.details} if known and error.details is not None else {})}})
         return code
 

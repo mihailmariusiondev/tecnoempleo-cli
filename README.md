@@ -101,7 +101,7 @@ Setup:
 
 Writes preview by default; --dry-run is explicit preview. A CV editor or account form (guardar-*, anadir-*, crear-cv, mover-candidaturas...) is sent once with --confirm and --fields, then read back; apply sends with --send. Never sent: the questionnaire answer, e-mail and password change, account closure, spontaneous CV and the registration routes.
 A missing or rejected session is re-read once from the user's Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the user's Chrome.
-Output is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked). COMMAND --help shows options.
+Output is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked, 6 sent but unconfirmed). COMMAND --help shows options.
 
 Advanced: `tecnoempleo api --help` lists the 78 endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.
 ```
@@ -117,7 +117,7 @@ tecnoempleo auth login --cookie-file FILE|-     # or a JSON cookie list (name, v
 tecnoempleo mis-candidaturas
 ```
 
-Cookies and the User-Agent they came from are kept 0600 in `${XDG_DATA_HOME:-~/.local/share}/tecnoempleo-cli/cookies.json`; cookies the site rotates are written back. `auth status` shows names only, `auth logout` deletes the file. Reads and writes (`apply --send`, the help search) go over HTTP; a POST carries the jar cookies and an `Origin` header and redirects are never followed. A logged-out session is exit 3 with the reason: signing in needs the managed challenge, which no HTTP client passes.
+Cookies and the User-Agent they came from are kept 0600 in `${XDG_DATA_HOME:-~/.local/share}/tecnoempleo-cli/cookies.json`; cookies the site rotates are written back. `auth status` shows names only, `auth logout` deletes the file. The ids of the account's CVs, seen on its own pages, are kept beside it in `account.json`: when a session ends, the one in the user's Chrome is taken only if its account page links to one of them (one more request), else exit 3. `auth login` takes whatever account Chrome holds. Reads and writes (`apply --send`, the help search) go over HTTP; a POST carries the jar cookies and an `Origin` header and redirects are never followed. A logged-out session is exit 3 with the reason: signing in needs the managed challenge, which no HTTP client passes.
 
 ## Advanced: endpoint commands
 
@@ -153,7 +153,7 @@ Use each command's `--help` for parameters. Editor URLs come from `mis-cvs`: `ed
 
 `buscar-ofertas` items come from the result cards: `reference`, `title`, `url`, `company`, `date` (publication, dd/mm/yyyy; old 2023 offers stay listed), `location` («100% remoto», «Madrid (Híbrido)», «Barcelona y otras»), `remote`, `role`, `salary` and `applied`; `total` is the page heading's count. References are 20 lowercase alphanumerics, not only hex. A province filter (`pr`) also returns every 100% remote offer, and a province with no local offers returns only remote ones: read `remote`/`location`, or add `en_remoto=2,3` for local offers only. A search with no results answers a redirect to a different suggested keyword; the CLI returns `items: []`, `total: 0`, `redirected: true` instead of a session error.
 
-`mis-candidaturas` items add `company` and `external` («(Oferta externa)»: the click only registered on Tecnoempleo; the employer's own ATS application is separate and not tracked here). Past the last page the site repeats the last page; the CLI returns `items: []`, `past_last_page: true` and `last_page`. Page until `next_url` is null.
+`buscar-ofertas`, `ofertas-por-tecnologia` and `mis-candidaturas` always carry `truncated` and `next_cursor`: pass it to `--cursor` (the same as `--page`) for the next page; it is null when nothing is left or the list cannot go on from there (`--limit` cut the page: repeat without it). `mis-candidaturas` items add `company` and `external` («(Oferta externa)»: the click only registered on Tecnoempleo; the employer's own ATS application is separate and not tracked here). Past the last page the site repeats the last page; the CLI returns `items: []`, `past_last_page: true` and `last_page`. Page until `next_url` is null.
 
 `ver-oferta` and `validar-inscripcion --live-form` add `external` (the page says «En esta oferta serás redirigido a la pagina web de la empresa»: «Inscribirme a Oferta» registers at once and leaves for the employer site, so the CLI cannot finish the application and the redirect URL is never seen) and `announced_questions` (the «Preguntas Valorativas» block some employers put in the description). Mandatory «Preguntas valorativas» otherwise live only on the final `/enviar.php` form; `apply` treats every visible control other than the CV, letter and template controls as a question and skips with `missing_answers` and `question_fields` until each one is answered. Questions asked after registering use `ver-cuestionario`.
 
@@ -184,7 +184,7 @@ There is no `withdraw` command: no saved capture of the candidate site shows a w
 
 ## Output and exit codes
 
-`--json` is accepted before or after the command (output is always JSON). Every result, including usage errors, is one family envelope: `{"schema_version":2,"ok":…,"outcome":…,"exit_code":…,"data":…,"error":…}`. `outcome` is `ok`, `preview` (a `--dry-run` result) or the error name in the table below. Failure sets `data` to null and `error` to `{"code":"usage","message":…,"retryable":…,"write_happened":…,"next_step":…}` plus `http` (and `details` when known); `code` is the outcome name, the number is `exit_code`. `write_happened` is `null` when the application POST was sent and no receipt followed (network cut, 5xx/408, failed or empty read-back): outcome `write_unverified`, exit 4, it may have landed, check `mis-candidaturas`, never resend. It is `false` for everything else, including a POST refused with 403/429/challenge or another 4xx. Non-GET requests never follow redirects. `schema_version` is the family contract version, 2 in every CLI (1 had a different `error` shape per CLI); a CLI bumps it only when it removes or retypes a documented key, new keys never bump. Callers read `ok`, `outcome`, `exit_code` and ignore unknown keys. The saved output examples under `fixtures/outputs/` use the same envelope with sanitized or fictional data.
+`--json` is accepted before or after the command (output is always JSON). Every result, including usage errors, is one family envelope: `{"schema_version":2,"ok":…,"outcome":…,"exit_code":…,"data":…,"error":…}`. `outcome` is `ok`, `preview` (a `--dry-run` result) or the error name in the table below. Failure sets `data` to null and `error` to `{"code":"usage","message":…,"retryable":…,"write_happened":…,"next_step":…}` plus `http` (and `details` when known); `code` is the outcome name, the number is `exit_code`. `write_happened` is `"unknown"` when a write was sent and got no plain yes or no (network cut, 5xx/408, a 403, 429 or challenge on the write itself, a read-back that fails or does not show it): exit 6, outcome `unconfirmed`, `code` `upstream`; it may have landed, `next_step` names the command that reads it back, never resend. It is `false` for everything else: a read, a cooldown that was already running (nothing was sent), a 401 or another 4xx. Non-GET requests never follow redirects. `schema_version` is the family contract version, 2 in every CLI (1 had a different `error` shape per CLI); a CLI bumps it only when it removes or retypes a documented key, new keys never bump. Callers read `ok`, `outcome`, `exit_code` and ignore unknown keys. The saved output examples under `fixtures/outputs/` use the same envelope with sanitized or fictional data.
 
 | Exit | Outcome | Meaning |
 |---|---|---|
@@ -192,8 +192,9 @@ There is no `withdraw` command: no saved capture of the candidate site shows a w
 | 1 | `failed` | local runtime failure, drift detected |
 | 2 | `usage` | invalid input |
 | 3 | `session` | session unavailable (also: a preview met an expired session) |
-| 4 | `unavailable`, `write_unverified`, `drift` | Tecnoempleo failed (network, unexpected HTTP status, 503), rejected the request, the resource or contract is unavailable, the application POST is unverified, or a response field changed |
-| 5 | `blocked` | 403, 429, challenge or a running cooldown; 403/429/challenge save a cooldown honouring Retry-After (seconds or HTTP date, at least 60 s; one hour when the site gave none) |
+| 4 | `unavailable`, `drift` | Tecnoempleo failed (network, unexpected HTTP status, 503), rejected the request, the resource or contract is unavailable, or a response field changed |
+| 5 | `blocked` | 403, 429 or challenge on a read, or a running cooldown; 403/429/challenge save a cooldown honouring Retry-After (seconds or HTTP date, at least 60 s; one hour when the site gave none) |
+| 6 | `unconfirmed` | a write was sent and may have landed; read it back, never resend |
 
 ## Tests
 

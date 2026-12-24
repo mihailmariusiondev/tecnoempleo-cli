@@ -45,6 +45,8 @@
     "items_on_page": 20,
     "total": 20,
     "next_url": null,
+    "truncated": false,
+    "next_cursor": null,
     "path": "/ofertas-trabajo/",
     "http": 200,
     "title": "[redactado]",

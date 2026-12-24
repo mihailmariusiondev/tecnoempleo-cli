@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A write that Tecnoempleo refuses with a 403, 429 or challenge is no longer reported as not sent: it may have landed. It ends in exit 6, `outcome` `unconfirmed`, `error.code` `upstream`, `write_happened` `"unknown"`, never retryable, and `next_step` names the command that reads it back. A timeout, a 5xx or a read-back that does not show the change, which were exit 4 `write_unverified` with `write_happened` null, now end the same way. `marcar-notificaciones-leidas --confirm` counts as the write it is: never repeated, and a lost answer is unconfirmed.
+- Another account in the user's Chrome never replaces the saved one by itself: the CV ids on the account's own pages are kept in `account.json`, and a renewal needs one of them on Chrome's account page. `auth login` is the deliberate switch.
+- `buscar-ofertas`, `ofertas-por-tecnologia` and `mis-candidaturas` always carry `truncated` and `next_cursor`, and `--cursor` is accepted for `--page`. `next_url` stays.
+- `cli-session` pin moved: a mistyped word gets a suggestion only when a valid one is one slip away, and an expired login cookie in the Chrome profile counts as no login.
+
 - `buscar-ofertas` and `mis-candidaturas` return the whole page by default. The old default of 25 dropped offers 26 to 30 of each search page without saying so, and `next_url` moved past them. New `truncated` and `note`: what is missing (cut by `--limit`, or more pages) and how to get it.
 
 - A session id the server does not know yet (none in the jar, or the dead copy from the Chrome profile) is answered with a 302 to the same page plus `?ecuenta=2` that signs the new id in with `te_sesion_token`; it was read as an expired session (exit 3, `doctor --live` failing right after a sign-in). The read now repeats once with the id the server issued, without replacing it from the profile. A dead token still goes to `/finsesion.php` and stays exit 3.

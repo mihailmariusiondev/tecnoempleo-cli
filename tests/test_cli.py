@@ -60,7 +60,7 @@ def test_registration_preview_can_inspect_a_public_offer_without_fetching_either
 def test_success_envelope_from_the_offline_doctor(cli):
     code, out = cli.run("doctor")
     assert code == 0 and out["schema_version"] == 2 and out["ok"] is True and out["error"] is None
-    assert sorted(out["data"]["exit_codes"]) == ["0", "1", "2", "3", "4", "5"]
+    assert sorted(out["data"]["exit_codes"]) == ["0", "1", "2", "3", "4", "5", "6"]
     assert cli.requests == []
 
 
@@ -117,11 +117,14 @@ def test_a_search_returns_the_whole_page_and_says_what_is_missing(cli):
     code, out = cli.run("buscar-ofertas", "angular", http=page)
     data = out["data"]
     assert (code, len(data["items"]), data["items_on_page"]) == (0, 30, 30)  # the site's page holds 30: no default limit below it
-    assert data["truncated"] is True and "--page 2" in data["note"] and data["next_url"].endswith("pagina=2")
+    assert data["truncated"] is True and "--page 2" in data["note"] and data["next_url"].endswith("pagina=2") and data["next_cursor"] == "2"
+    assert cli.run("buscar-ofertas", "angular", "--cursor", "2", http=page)[0] == 0 and "pagina=2" in cli.requests[0]["url"]
     data = cli.run("buscar-ofertas", "angular", "--limit", "25", http=page)[1]["data"]
-    assert len(data["items"]) == 25 and data["truncated"] is True and data["note"].startswith("5 of the 30 items on this page were left out by --limit 25")
+    assert len(data["items"]) == 25 and data["truncated"] is True and data["note"].startswith("5 of the 30 items on this page were left out by --limit 25") and data["next_cursor"] is None
     data = cli.run("buscar-ofertas", "angular", http={"/ofertas-trabajo/": {"body": offer_cards(3)}})[1]["data"]
-    assert len(data["items"]) == 3 and data["truncated"] is False and "note" not in data
+    assert len(data["items"]) == 3 and data["truncated"] is False and data["next_cursor"] is None and "note" not in data
+    data = cli.run("ofertas-por-tecnologia", "angular", http={"/ofertas-trabajo/angular": page["/ofertas-trabajo/"]})[1]["data"]
+    assert data["truncated"] is True and data["next_cursor"] is None
 
 
 def test_doctor_live_is_exactly_one_account_get_and_reports_the_session_state(cli):
@@ -481,6 +484,38 @@ def test_a_session_id_the_server_does_not_know_yet_is_the_ecuenta_handshake_read
     assert len(cli.requests) == 2 and "PHPSESSID=issued" in cli.requests[1]["cookie"] and "newer" not in cli.requests[1]["cookie"]
 
 
+def account_page(*cvs):
+    return page_html(authenticated=True, nav_links=[{"path": f"/profesionales/curriculum.php?idversion_curri={n}", "label": "Mi CV"} for n in cvs], main_lines=["Mis candidaturas"])
+
+
+@pytest.mark.parametrize("jar_kept", [True, False])
+def test_another_account_in_the_user_chrome_never_replaces_the_saved_one(cli, jar_kept):
+    jar, record = (cli.tmp / "tecnoempleo-cli" / name for name in ("cookies.json", "account.json"))
+    cli.login()
+    segui, account = "/profesionales/segui.php", "/profesionales/candidat.php"
+    assert cli.run("mis-candidaturas", http={segui: {"body": account_page(7)}})[0] == 0 and json.loads(record.read_text()) == ["7"]
+    ended = lambda: LOGGED_OUT if "newer" not in cli.requests[-1]["cookie"] else {"body": account_page(7, 8)}
+    if not jar_kept:
+        jar.unlink()
+    for other in ({"body": account_page(9)}, LOGGED_OUT, {"status": 500}, None):  # someone else's, dead, or no answer: not shown to be the same account
+        code, out = cli.run("mis-candidaturas", profile=cli.chrome_profile(session="newer"), http={segui: ended, account: other})
+        assert code == 3 and "same account" in out["error"]["message"] and "auth login" in out["error"]["next_step"], out
+        assert not jar.exists() if not jar_kept else "newer" not in jar.read_text()
+    replies = iter([{"status": 302, "headers": {"location": "candidat.php?ecuenta=2"}, "setCookie": ["PHPSESSID=newer-issued; Path=/"]}, {"body": account_page(7)}])
+    code, out = cli.run("mis-candidaturas", profile=cli.chrome_profile(session="newer"), http={segui: ended, account: lambda: next(replies)})
+    assert code == 0 and "PHPSESSID=newer-issued" in cli.requests[-1]["cookie"] and json.loads(record.read_text()) == ["7", "8"], out
+    cli.run("auth", "login", profile=cli.chrome_profile(session="other"))  # the deliberate switch forgets the account on record
+    assert not record.exists()
+
+
+def test_a_block_while_asking_whose_session_it_is_starts_the_cooldown(cli):
+    cli.login()
+    segui = "/profesionales/segui.php"
+    cli.run("mis-candidaturas", http={segui: {"body": account_page(7)}})
+    code, out = cli.run("mis-candidaturas", profile=cli.chrome_profile(session="newer"), http={segui: LOGGED_OUT, "/profesionales/candidat.php": {"status": 429}})
+    assert code == 5 and cli.run("mis-candidaturas")[0] == 5 and cli.requests == []
+
+
 def test_chrome_profile_with_no_signed_in_session_is_exit_3_with_the_open_chrome_step_and_no_request(cli, tmp_path):
     (tmp_path / "empty-profile").mkdir()
     code, out = cli.run("mis-candidaturas", profile=tmp_path / "empty-profile")
@@ -532,6 +567,11 @@ def test_chaos_http_a_200_page_that_lost_the_account_markers_counts_as_a_lapsed_
 
 # --- writes: the only POST of the CLI is apply --send, once, never repeated ---
 
+def unconfirmed(code, out, read="mis-candidaturas"):
+    error = out["error"]
+    return (code, out["exit_code"], out["outcome"], error["code"], error["write_happened"], error["retryable"]) == (6, 6, "unconfirmed", "upstream", "unknown", False) and "never resend" in error["next_step"].lower() and f"`tecnoempleo {read}`" in error["next_step"]
+
+
 def apply_args(tmp_path, *flags):
     reference = "00000000000000000000"
     return ["apply", OFFER.replace("rf-0123456789abcdefghij", "rf-" + reference), "--form-file", str(ROOT / "fixtures/enviar-form.json"), *flags], reference
@@ -571,11 +611,44 @@ def test_apply_send_never_repeats_a_post_and_reports_an_unconfirmed_write(cli, t
     args, reference = apply_args(tmp_path, "--send")
     http = {"/profesionales/segui.php": listing(), "/desarrollador/angular/rf-00000000000000000000": offer_page(reference), "/enviar.php": {"status": 500}}
     code, out = cli.run(*args, http=http)
-    assert code == 4 and out["outcome"] == "write_unverified" and out["error"]["write_happened"] is None and out["error"]["retryable"] is False
+    assert unconfirmed(code, out)
     assert len(cli.sent()) == 1
     http["/enviar.php"] = {"status": 401}  # a lapsed session on the POST: exit 3, and no renewal repeats it
     code, out = cli.run(*args, profile=cli.chrome_profile(session="newer"), http=http)
     assert code == 3 and len(cli.sent()) == 1
+
+
+@pytest.mark.parametrize("reply,exits", [({"status": 403}, 6), ({"status": 429}, 6), ({"body": "<title>Just a moment...</title>"}, 6), (None, 6), ({"status": 401}, 3), ({"status": 404}, 4)])
+def test_a_refused_write_may_have_landed_and_a_plain_refusal_did_not(cli, tmp_path, reply, exits):
+    cli.login()
+    args, reference = apply_args(tmp_path, "--send")
+    fields = tmp_path / "f.json"
+    fields.write_text(json.dumps({"curriculum": "Synthetic CV"}))
+    for argv, http, read in (
+            (args, {"/profesionales/segui.php": listing(), "/desarrollador/angular/rf-00000000000000000000": offer_page(reference), "/enviar.php": reply}, "mis-candidaturas"),
+            (["guardar-cv-en-texto", "--cv", "7", "--confirm", "--fields", str(fields)], {CVTXT: lambda: reply if cli.sent() else cvtxt_page()}, "ver-cv-en-texto"),
+            (["marcar-notificaciones-leidas", "--confirm"], {"/profesionales/notificaciones.php": reply}, "mis-notificaciones")):  # a write sent as a GET
+        code, out = cli.run(*argv, profile=cli.chrome_profile(session="newer"), http=http)
+        assert unconfirmed(code, out, read) if exits == 6 else (code, out["error"]["write_happened"]) == (exits, False), (argv, out)
+        assert len(cli.sent()) == (argv[0] != "marcar-notificaciones-leidas") and cli.reads().count("/profesionales/notificaciones.php") <= 1  # never repeated
+        if exits == 6 and reply:  # the refusal started a cool-down: the next write is not sent and says so
+            code, out = cli.run(*argv, http=http)
+            assert (code, out["error"]["write_happened"], cli.requests) == (5, False, [])
+        (cli.tmp / "tecnoempleo-cli/rate").unlink()
+
+
+def test_a_write_from_a_copy_that_is_not_installed_was_not_sent(cli, monkeypatch):
+    cli.login()
+    monkeypatch.setattr("cli_session.installed.INSTALLS", cli.tmp)
+    code, out = cli.run("marcar-notificaciones-leidas", "--confirm")
+    assert (code, out["error"]["write_happened"], cli.requests) == (4, False, [])
+
+
+def test_a_refused_help_search_is_a_read_and_keeps_exit_5(cli):
+    cli.login()
+    page = page_html(title="Ayuda", forms=[{"method": "POST", "action": "/ayuda.php", "fields": [{"name": "pclave", "type": "text"}, {"name": "buscar", "type": "submit", "value": "Buscar"}]}])
+    code, out = cli.run("buscar-en-ayuda", "curriculum", http={"/ayuda.php": lambda: {"status": 403} if cli.sent() else {"body": page}})
+    assert (code, out["error"]["write_happened"], len(cli.sent())) == (5, False, 1)
 
 
 CVTXT = "/profesionales/ajax_controller/modal_cvtxt.php"
@@ -607,7 +680,7 @@ def test_confirm_reports_an_unconfirmed_write_when_the_page_does_not_show_the_ne
     fields = tmp_path / "f.json"
     fields.write_text(json.dumps({"curriculum": "Synthetic CV"}))
     code, out = cli.run("guardar-cv-en-texto", "--cv", "7", "--confirm", "--fields", str(fields), http={CVTXT: cvtxt_page("old")})
-    assert code == 4 and out["outcome"] == "write_unverified" and out["error"]["write_happened"] is None and out["error"]["retryable"] is False
+    assert unconfirmed(code, out, "ver-cv-en-texto")
     assert len(cli.sent()) == 1
 
 

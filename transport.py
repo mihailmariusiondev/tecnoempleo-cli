@@ -6,11 +6,16 @@ import secrets
 from pathlib import Path
 
 import cli_session.jar as chrome_jar
-from cli_session import Blocked, CoolingDown, LoggedOut, Pacer, Session, jar_from_entries, read_jar, renew_from_chrome, save_jar, user_agent
+from cli_session import (
+    Blocked, CoolingDown, LoggedOut, NotInstalled, Pacer, Session, entries_from_jar, jar_from_entries, read_jar, renew_from_chrome, save_jar, user_agent,
+)
+from cli_session.chrome import impersonation
+from cli_session.session import Reply, default_classify, send
 
 from pages import ORIGIN, Url, form_encode, form_parse, parse_page
 
 DOMAIN = "tecnoempleo.com"
+ACCOUNT_PAGE = ORIGIN + "/profesionales/candidat.php"
 OPEN_CHROME = "Open Tecnoempleo once in the user's Chrome, signed in, then retry."
 CHALLENGE = re.compile(r"just a moment|attention required|security verification|verificaci[oó]n de seguridad|verify (?:that )?you are human|verifica que eres humano|un momento[.…]|comprobando si eres humano", re.I)
 
@@ -50,6 +55,49 @@ def jar_file():
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "tecnoempleo-cli/cookies.json"
 
 
+def account_file():
+    """The CV ids seen on the saved session's pages: whose session it is. No file: no account on record."""
+    return jar_file().with_name("account.json")
+
+
+def known_cvs():
+    try:
+        return set(json.loads(account_file().read_text()))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def cv_ids(page):
+    """The account's own CVs, which every signed-in page links to: no cookie and no other part of a page says whose session it is."""
+    return {Url(link["path"], ORIGIN).get("idversion_curri") for link in page["links"] if link["path"].startswith("/profesionales/curriculum.php?")} - {None}
+
+
+def same_account(_saved, fresh):
+    """Before the user's Chrome session replaces the saved one: its account page must link to a CV seen on the account on record; with none on record it is accepted."""
+    if not any(e["name"] == "te_sesion_token" for e in fresh):
+        return False
+    known = known_cvs()
+    if not known:
+        return True
+    jar, seen = jar_from_entries(fresh), set()
+    try:
+        for _ in (0, 1):  # an unknown session id is first signed in by a redirect to the same page (Probe.classify, handshake)
+            reply = Reply(*send(jar, "GET", ACCOUNT_PAGE, headers_for(False, False), impersonate=impersonation(chrome_profile())))
+            if (verdict := default_classify(reply)) in ("challenge", "rate_limited"):
+                raise Blocked(verdict, reply)
+            if reply.status == 200:
+                seen = cv_ids(parse_page(reply.text, ACCOUNT_PAGE))
+            if "ecuenta=" not in reply.headers.get("location", ""):
+                break
+    except OSError:
+        pass
+    if not known & seen:
+        raise CliError(3, "The saved Tecnoempleo session ended, and the one in the user's Chrome could not be shown to belong to the same account. It was not taken.", None,
+                       "Open Tecnoempleo in the user's Chrome with the usual account, then retry; to switch to the account that Chrome holds, run `tecnoempleo auth login`.")
+    fresh[:] = entries_from_jar(jar)  # with the session id the site has just issued
+    return True
+
+
 def state_file():
     """In XDG_STATE_HOME so a reboot does not wipe an active cool-down."""
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "tecnoempleo-cli/rate"
@@ -78,21 +126,23 @@ def import_cookies(entries):
     if not keep:
         raise CliError(2, "No Tecnoempleo cookies in that file (expected a JSON list of name, value, domain, path, secure, expires).")
     save_jar(jar_file(), keep)
+    account_file().unlink(missing_ok=True)
     return len(keep)
 
 
 def import_from_chrome():
-    """Copy the profile's Tecnoempleo cookies into the jar."""
+    """Copy the profile's Tecnoempleo cookies into the jar, whoever they belong to: the account on record is forgotten."""
     cookies = chrome_jar.chrome_cookies(chrome_profile(), DOMAIN)
     if not any(c["name"] == "te_sesion_token" for c in cookies):
         raise CliError(3, "No signed-in Tecnoempleo session in the user's Chrome profile.", None, OPEN_CHROME)
     save_jar(jar_file(), cookies)
+    account_file().unlink(missing_ok=True)
 
 
 def load_jar():
     """The saved session; with none, the user's Chrome once."""
     if not read_jar(jar_file()):
-        renew_from_chrome(jar_file(), chrome_profile(), DOMAIN)
+        renew_from_chrome(jar_file(), chrome_profile(), DOMAIN, same_account=same_account)
         if not any(e["name"] == "te_sesion_token" for e in read_jar(jar_file())):
             raise CliError(3, "No signed-in Tecnoempleo session in the user's Chrome profile.", None, OPEN_CHROME)
     return jar_from_entries(read_jar(jar_file()))
@@ -180,7 +230,7 @@ class Browser:
         if self.probe.handshake:  # the jar already holds the new session id; Chrome's file copy of it is dead
             return True
         self.no_session = not any(c["name"] == "te_sesion_token" for c in chrome_jar.chrome_cookies(chrome_profile(), DOMAIN))
-        self.nothing_newer = not renew_from_chrome(jar_file(), chrome_profile(), DOMAIN)
+        self.nothing_newer = not renew_from_chrome(jar_file(), chrome_profile(), DOMAIN, same_account=same_account)
         return not self.nothing_newer
 
     def read(self, path, account=False, signature=None, update_body=None, application_write=False, allow_redirect=False, write_get=False):
@@ -189,36 +239,41 @@ class Browser:
             raise CliError(2, "The registration route may submit an application even on GET. It is blocked.")
         catalog = url.pathname == "/_ajax/select_ajax.php"
         writing = update_body is not None or write_get  # a write answers with a redirect to the page it came from
+        write = application_write or write_get  # it changes something: the help search is a POST too, but a read
+
+        def failed(code, message, http=None, next_step=None, unknown=True):
+            error = CliError(code, message, http, next_step)
+            error.write_unknown = write and unknown
+            return error
+
         probe = Probe(url, self.public_read, account, signature, allow_redirect, writing, catalog)
         self.site.classify, self.probe = probe.classify, probe
         headers, body = headers_for(update_body is not None, catalog), None
         if update_body is not None:
             headers["Content-Type"], body = post_body(update_body)
         try:
-            reply = self.site.request("POST" if update_body is not None else "GET", url.href, headers, body)
+            reply = self.site.request("POST" if update_body is not None else "GET", url.href, headers, body, idempotent=not write)
         except CoolingDown:
             raise CliError(5, "Tecnoempleo cooldown is active.") from None
         except Blocked as stop:
-            raise CliError(5, "Tecnoempleo returned an unclassified public redirect. Stopped without following it; cooldown saved."
-                           if probe.unclassified else "Tecnoempleo asked this client to back off. No retry was sent.", stop.reply.status) from None
+            pacer().halt(stop.verdict, stop.reply.headers.get("retry-after"))  # cli_session has written it, but not when same_account met the refusal
+            raise failed(5, "Tecnoempleo returned an unclassified public redirect. Stopped without following it; cooldown saved."
+                         if probe.unclassified else "Tecnoempleo asked this client to back off. No retry was sent.", stop.reply.status, None, stop.write_happened == "unknown") from None
         except LoggedOut as stop:
-            raise CliError(3, "No signed-in Tecnoempleo session in the user's Chrome profile." if self.no_session
-                           else "The Tecnoempleo session expired and the user's Chrome holds no newer one." if self.nothing_newer
-                           else "Tecnoempleo redirected or did not confirm the account session.", stop.reply.status, OPEN_CHROME) from None
-        except OSError:
-            if application_write:
-                error = CliError(4, "The application POST may have been sent; its outcome is unknown.")
-                error.write_unknown = True
-                raise error from None
-            raise CliError(4, "The Tecnoempleo request failed on the network.", None, "Check your network, then retry the read.") from None
+            raise failed(3, "No signed-in Tecnoempleo session in the user's Chrome profile." if self.no_session
+                         else "The Tecnoempleo session expired and the user's Chrome holds no newer one." if self.nothing_newer
+                         else "Tecnoempleo redirected or did not confirm the account session.", stop.reply.status, OPEN_CHROME, stop.write_happened == "unknown") from None
+        except OSError as stop:
+            raise failed(4, "The Tecnoempleo request failed on the network.", None, "Check your network, then retry the read.", not isinstance(stop, NotInstalled)) from None
         if 300 <= reply.status < 400 and reply.status != 304 and (writing or probe.suggestion):
             return {"redirected": True, "redirect": {"statusCode": reply.status, "headers": reply.headers}}
         if reply.status != 200:
-            error = CliError(4, "Tecnoempleo returned an unexpected response.", reply.status)
-            error.write_unknown = application_write and (reply.status >= 500 or reply.status == 408)
-            raise error
+            raise failed(4, "Tecnoempleo returned an unexpected response.", reply.status, None, reply.status >= 500 or reply.status == 408)
         if catalog:
             return {"status": 200, "catalog_options": catalog_options(reply.text)}
+        known = known_cvs()
+        if account and probe.page["authenticated"] and not cv_ids(probe.page) <= known:
+            save_jar(account_file(), sorted(known | cv_ids(probe.page)))
         return {**probe.page, "status": 200}
 
     def send_application(self, path, body):

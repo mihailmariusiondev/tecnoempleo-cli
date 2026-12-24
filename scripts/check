@@ -8,11 +8,11 @@ for args in "apply $url --form-file x --sen" "apply $url --form-file x --se" "ap
   out=$(./tecnoempleo $args 2>&1); code=$?
   [ "$code" = 2 ] && grep -q '"outcome": "usage"' <<<"$out" || { echo "FAIL not rejected: tecnoempleo $args (exit $code)"; fail=1; }
 done
-# A read with no cookie file and no Chrome session fails with exit 3 before any network attempt; it never signs in (there is no self sign-in route).
+# This checkout never reaches the site: cli_session refuses any copy that is not installed (exit 4). The exit 3 of a missing session is in the suite.
 uv_bin=$(mise which uv 2>/dev/null || command -v uv)  # the real binary: a mise shim would look for its tools under the scratch XDG_DATA_HOME
 scratch=$(mktemp -d)
 TECNOEMPLEO_CHROME_PROFILE=/nonexistent XDG_DATA_HOME=$scratch XDG_STATE_HOME=$scratch "$uv_bin" run --quiet --script ./tecnoempleo mi-cuenta >/dev/null 2>&1
-[ "$?" = 3 ] || { echo "FAIL session guard"; fail=1; }
+[ "$?" = 4 ] || { echo "FAIL checkout guard"; fail=1; }
 rm -r "$scratch"
 python3 scripts/coverage.py --check || fail=1
 ./tecnoempleo drift >/dev/null || { echo "FAIL drift"; fail=1; }

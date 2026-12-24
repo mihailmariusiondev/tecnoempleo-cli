@@ -30,7 +30,9 @@
         "url": "https://www.tecnoempleo.com/sample-offer-c/sample-skill/rf-[redactado]"
       }
     ],
-    "next_url": "/ofertas-trabajo/?te=%5Bredactado%5D&pagina=%5Bredactado%5D"
+    "next_url": "/ofertas-trabajo/?te=%5Bredactado%5D&pagina=%5Bredactado%5D",
+    "truncated": true,
+    "next_cursor": null
   },
   "error": null
 }

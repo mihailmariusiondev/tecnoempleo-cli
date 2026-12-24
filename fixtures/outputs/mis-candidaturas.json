@@ -43,6 +43,8 @@
       }
     ],
     "next_url": "https://www.tecnoempleo.com/profesionales/segui.php?pagina=2",
+    "truncated": true,
+    "next_cursor": "2",
     "text": "Ejemplo ficticio de candidaturas"
   },
   "error": null
