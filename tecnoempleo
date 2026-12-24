@@ -96,7 +96,7 @@ OPTION_HELP = {
     "param": "Native query parameter NAME=VALUE, repeatable; only the route's known names",
     "filter": "Native filter NAME=VALUE, repeatable (codes from buscar-empleo)",
     "page": "Result page number, from 1",
-    "limit": "Maximum items to return (default 25)",
+    "limit": "Maximum items to return (default: the whole page)",
     "cv": "CV version number (idversion_curri); default TECNOEMPLEO_CV_ID",
     "url": "CV editor URL returned by mis-cvs",
     "editor": "CV editor URL returned by mis-cvs",
@@ -358,6 +358,14 @@ def next_page(page, route, query_key, current):
     return None
 
 
+def page_items(items, limit, next_url, number):
+    """The page's items, all of them unless --limit cuts; `note` says what is missing and how to get it."""
+    cut = len(items) - len(items[:limit])
+    note = f"{cut} of the {len(items)} items on this page were left out by --limit {limit}: repeat it without --limit before going to next_url." if cut else \
+        f"More pages: repeat with --page {number + 1}." if next_url else None
+    return {"items": items[:limit], "items_on_page": len(items), "next_url": next_url, "truncated": bool(note), **({"note": note} if note else {})}
+
+
 STATUSES = re.compile(r"(?:Pendiente de leer|En proceso|Descartad[oa]|Finalizad[oa]|Preseleccionad[oa]|Seleccionad[oa]|CV leído|Proceso finalizado)\b", re.I)
 
 
@@ -369,7 +377,7 @@ def application_results(page, page_number, limit):
             links[target.get("refer")] = link["label"]
     # Past the last page the site renders the last page again with its own number active.
     if page["activePage"] and page["activePage"] != page_number:
-        return {"items": [], "items_on_page": 0, "past_last_page": True, "last_page": page["activePage"], "next_url": None, "text": None}
+        return {"items": [], "items_on_page": 0, "past_last_page": True, "last_page": page["activePage"], "next_url": None, "truncated": False, "text": None}
     lines, entries = page["text"].split("\n"), []
     for reference, title in links.items():
         if not title:
@@ -382,8 +390,8 @@ def application_results(page, page_number, limit):
         entries.append({"reference": reference, "title": title, "company": re.sub(r"\s*\(Oferta externa\)$", "", detail[0], flags=re.I) if detail else None,
                         "external": any(re.search(r"\(Oferta externa\)", line, re.I) for line in detail),
                         "status": next((line for line in detail if STATUSES.match(line)), None), "detail": detail})
-    return {"items": entries[:limit], "items_on_page": len(entries), "past_last_page": False,
-            "next_url": next_page(page, lambda u: u.pathname == ROUTES["applications"], "pagina", page_number), "text": page["text"]}
+    return {**page_items(entries, limit, next_page(page, lambda u: u.pathname == ROUTES["applications"], "pagina", page_number), page_number),
+            "past_last_page": False, "text": page["text"]}
 
 
 def editor_links(page):
@@ -661,7 +669,7 @@ def perform(command, args, flags):
         raise usage("Choose --dry-run or --send.")
     fields = fields_from_file(flags.get("fields"))
     filters = fields_from_args(flags.get("filter"))
-    limit = int(digits(flags.get("limit", "25"), "Limit"))
+    limit = int(digits(flags["limit"], "Limit")) if "limit" in flags else None
     number = int(digits(flags.get("page", "1"), "Page"))
     path = None
     if command in ("offer", "apply", "registration-preview"):
@@ -757,14 +765,15 @@ def perform(command, args, flags):
             target = ROUTES["search"] + search_query(args[0] if args else None, filters, flags.get("page"))
             page = read(target, allow_redirect=True)
             if page.get("redirected"):
-                return {"items": [], "items_on_page": 0, "total": 0, "next_url": None, "redirected": True,
+                return {"items": [], "items_on_page": 0, "total": 0, "next_url": None, "truncated": False, "redirected": True,
                         "note": "No results: the site redirects an empty search to a different suggested keyword."}
             if not page["cards"] and offer_links(page):
                 raise drift_error("buscar-ofertas", "page.cards")
             # Cards carry company, date, place and mode; province searches also list 100% remote offers.
             items = [{**{k: v for k, v in card.items() if k != "path"}, "url": card["path"] and ORIGIN + card["path"], "remote": bool(re.search("remoto", card["location"] or "", re.I))} for card in page["cards"]]
             total = next((int(m[1]) for m in (re.match(r"([0-9]+)\s+Ofertas", h, re.I) for h in page["headings"]) if m), None)
-            return {"items": items[:limit], "items_on_page": len(items), "total": total, "next_url": next_page(page, lambda u: u.pathname == ROUTES["search"], "pagina", number), **safe_page(page, target)}
+            next_url = next_page(page, lambda u: u.pathname == ROUTES["search"], "pagina", number)
+            return {**page_items(items, limit, next_url, number), "total": total, **safe_page(page, target)}
         page = read(path, account=command not in ("screening", "profile-update"))
         if command == "profile-update":
             hydrate_editors(page, read, fields)

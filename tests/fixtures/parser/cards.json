@@ -48,6 +48,8 @@
   "items_on_page": 3,
   "total": 12,
   "next_url": "/ofertas-trabajo/?pagina=2",
+  "truncated": true,
+  "note": "More pages: repeat with --page 2.",
   "path": "/ofertas-trabajo/",
   "http": 200,
   "title": "Ofertas",

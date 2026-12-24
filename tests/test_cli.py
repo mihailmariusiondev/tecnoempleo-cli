@@ -105,6 +105,25 @@ def test_search_parser_on_a_synthetic_result_page(cli):
         "location": "100% remoto", "role": "Programador", "salary": "30.000€", "applied": False, "url": "https://www.tecnoempleo.com/desarrollador/angular/rf-abcdefghij0123456789", "remote": True}
 
 
+def offer_cards(count, *links):
+    cards = "".join(f'<a name="rf-{n:020d}"></a><div><h3><a href="/desarrollador/angular/rf-{n:020d}">Oferta {n}</a></h3><a class="link-muted" href="/empresa/ejemplo">Empresa Ejemplo</a>'
+                    '<div class="text-right">01/11/2026<br>100% remoto<br>Programador<br>30.000€</div></div>' for n in range(count))
+    return page_html(title="Ofertas", nav_links=links).replace("<main></main>", f"<main><h2>45 Ofertas de empleo</h2>{cards}</main>")
+
+
+def test_a_search_returns_the_whole_page_and_says_what_is_missing(cli):
+    cli.login()
+    page = {"/ofertas-trabajo/": {"body": offer_cards(30, {"path": "/ofertas-trabajo/?te=angular&pagina=2", "label": "2"})}}
+    code, out = cli.run("buscar-ofertas", "angular", http=page)
+    data = out["data"]
+    assert (code, len(data["items"]), data["items_on_page"]) == (0, 30, 30)  # the site's page holds 30: no default limit below it
+    assert data["truncated"] is True and "--page 2" in data["note"] and data["next_url"].endswith("pagina=2")
+    data = cli.run("buscar-ofertas", "angular", "--limit", "25", http=page)[1]["data"]
+    assert len(data["items"]) == 25 and data["truncated"] is True and data["note"].startswith("5 of the 30 items on this page were left out by --limit 25")
+    data = cli.run("buscar-ofertas", "angular", http={"/ofertas-trabajo/": {"body": offer_cards(3)}})[1]["data"]
+    assert len(data["items"]) == 3 and data["truncated"] is False and "note" not in data
+
+
 def test_doctor_live_is_exactly_one_account_get_and_reports_the_session_state(cli):
     cli.login()
     code, out = cli.run("doctor", "--live", http={"/profesionales/candidat.php": {"body": page_html(authenticated=True)}})
@@ -134,7 +153,7 @@ def test_applications_cv_and_inbox_reads_on_synthetic_pages(cli):
     assert code == 0, listing
     assert [{k: v for k, v in item.items() if k != "detail"} for item in listing["data"]["items"]] == [
         {"reference": "synthetic0000000000001", "title": "Desarrollador de ejemplo", "company": "Empresa Ejemplo", "external": False, "status": "En proceso"}]
-    assert listing["data"]["next_url"] == "/profesionales/segui.php?pagina=2"
+    assert listing["data"]["next_url"] == "/profesionales/segui.php?pagina=2" and listing["data"]["truncated"] is True and "--page 2" in listing["data"]["note"]
 
     cv_html = page_html(title="Mi CV", authenticated=True,
                         nav_links=[{"path": "/profesionales/ajax_controller/modal_idiomas.php?idversion_curri=1&cmd_accion=cargar", "label": "Idiomas"}],

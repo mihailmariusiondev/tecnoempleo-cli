@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `buscar-ofertas` and `mis-candidaturas` return the whole page by default. The old default of 25 dropped offers 26 to 30 of each search page without saying so, and `next_url` moved past them. New `truncated` and `note`: what is missing (cut by `--limit`, or more pages) and how to get it.
+
 - A session id the server does not know yet (none in the jar, or the dead copy from the Chrome profile) is answered with a 302 to the same page plus `?ecuenta=2` that signs the new id in with `te_sesion_token`; it was read as an expired session (exit 3, `doctor --live` failing right after a sign-in). The read now repeats once with the id the server issued, without replacing it from the profile. A dead token still goes to `/finsesion.php` and stays exit 3.
 
 - A mistyped command or flag is a usage envelope (exit 2) that names the bad word and puts the corrected full command in `next_step` (`Did you mean \`tecnoempleo doctor --live\`?`), else the `--help` to run. `cli-session` pin bumped for its `hint()`.
