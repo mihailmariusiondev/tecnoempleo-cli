@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A session taken from the user's Chrome: a block page that the site sends with a 200 to the account check starts the cool-down, also a Cloudflare or DataDome one in another language.
 - A 403 or 429 whose page was cut half-way starts the cool-down like a whole one: it was a retryable network error, and the next request went out at once.
 - `mis-candidaturas`: two applications with the same title each keep their own company and status. Both used to carry the first one's.
 - `--confirm` no longer reports `verified: true` for a value the site did not keep: a form that shows another value is unconfirmed (exit 6) even if the new one appears elsewhere on the page, a bare number in the page text proves nothing, and `verified` is true only when every field read back.
