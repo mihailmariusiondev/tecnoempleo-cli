@@ -1095,7 +1095,9 @@ def run(argv):
             raise usage("Usage: tecnoempleo auth login [--cookie-file FILE|-] | status | logout")
         if operation == "login":
             try:
-                values, _ = parse_args(rest, {"cookie-file": "string"})
+                values, extra = parse_args(rest, {"cookie-file": "string"})
+                if extra:
+                    raise ValueError(extra[0])
             except ValueError:
                 raise usage("auth login takes --cookie-file FILE|-.") from None
             if not values.get("cookie-file"):

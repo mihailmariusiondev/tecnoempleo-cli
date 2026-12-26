@@ -565,6 +565,13 @@ def test_auth_login_without_a_file_copies_the_session_from_the_chrome_profile_an
     assert out["data"]["cookie_names"] == ["PHPSESSID", "cf_clearance", "te_sesion_token"] and "chrome-session" not in json.dumps(out)
 
 
+def test_auth_login_refuses_a_file_without_its_flag_and_keeps_the_saved_session(cli):
+    cli.login()
+    before = cli.m.transport.jar_file().read_text()
+    code, out = cli.run("auth", "login", "cookies.json", profile=cli.chrome_profile(session="other"))
+    assert code == 2 and "--cookie-file" in out["error"]["message"] and cli.m.transport.jar_file().read_text() == before
+
+
 def test_http_a_cloudflare_challenge_stops_with_a_saved_cooldown_and_no_retry(cli):
     cli.login()
     http = {"/profesionales/segui.php": {"status": 403, "headers": {"cf-mitigated": "challenge"}, "body": "<title>Just a moment...</title>"}}
