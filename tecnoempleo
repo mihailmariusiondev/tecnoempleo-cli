@@ -40,7 +40,7 @@ EDITORS = ["cursos", "cvtxt", "datos_personales", "estudios", "experiencia", "fu
 EDITOR_PREFIX = PROFESSIONALS + "ajax_controller/modal_"
 CREDENTIAL = re.compile(r"password|passw|secret|token|csrf|xsrf|auth|session|captcha|nonce|challenge|cookie|^hmac$|^signature$|^tk$", re.I)
 LETTER = r"(?:[^\W\d_]|[0-9%._-])+"  # \p{L}, digits, %, ., _, -
-OFFER_PATH = re.compile(rf"/{LETTER}/{LETTER}/rf-[a-z0-9]{{20}}/?", re.I)
+OFFER_PATH = re.compile(rf"/{LETTER}/{LETTER}/rf-([a-z0-9]{{20}})/?", re.I)
 COMPANY_PATH = re.compile(rf"/{LETTER}/re-[0-9]+/?")
 MULTI_SEARCH_KEYS = ["pr", "en_remoto", "es", "forma_minima", "ex", "co", "du", "cp"]
 TOGGLE_SEARCH_KEYS = ["ult_24h", "urg"]
@@ -218,6 +218,10 @@ def offer_route(value):
     return parsed.pathname
 
 
+def offer_reference(path):
+    return OFFER_PATH.fullmatch(path)[1]
+
+
 def editor_route(value):
     parsed = url(value)
     if not any(parsed.pathname == EDITOR_PREFIX + name + ".php" for name in EDITORS):
@@ -348,7 +352,7 @@ def offer_links(page):
         parsed = Url(link["path"], ORIGIN)
         if not OFFER_PATH.fullmatch(parsed.pathname) or not link["label"]:
             continue
-        reference = re.search(r"rf-([a-z0-9]+)", parsed.pathname, re.I)[1]
+        reference = offer_reference(parsed.pathname)
         offers.setdefault(reference, {"reference": reference, "title": link["label"], "url": ORIGIN + parsed.pathname})
     return list(offers.values())
 
@@ -538,7 +542,7 @@ def application_form_matches(form, reference):
 
 def application_plan(offer, flags):
     path = offer_route(offer)
-    reference = re.search(r"rf-([a-z0-9]+)", path, re.I)[1]
+    reference = offer_reference(path)
     form = saved_application_form(flags.get("form-file"), reference)
     fields = fields_from_file(flags.get("fields"))
     # «Preguntas valorativas (Obligatorio)» sit on this form. Their names are unconfirmed, so any visible
@@ -708,7 +712,7 @@ def perform(command, args, flags):
         raise usage("This application action requires --form-file. No registration GET is performed.")
     if not flags.get("live-form") and command == "registration-preview":
         return {"dry_run": True, "transmitted": False, "source": "route_template", "offer": ORIGIN + path, "registration_blocked": True,
-                "first_step": {"method": "GET", "path": "/validacion_enviar.php", "query": [["refer", re.search(r"rf-([a-z0-9]+)", path)[1]], ["TK", "<redacted>"]]}, "final_request": None}
+                "first_step": {"method": "GET", "path": "/validacion_enviar.php", "query": [["refer", offer_reference(path)], ["TK", "<redacted>"]]}, "final_request": None}
     if command == "screening" and flags.get("form-file"):
         if flags.get("live-form"):
             raise usage("Choose --form-file or --live-form.")
@@ -727,7 +731,7 @@ def perform(command, args, flags):
         if command == "offer":
             page = read(path)
             company = next((link for link in page["links"] if COMPANY_PATH.fullmatch(link["path"])), None)
-            return {**safe_page(page, path), **({"company_url": ORIGIN + company["path"]} if company else {}), "reference": re.search(r"rf-([a-z0-9]+)", path)[1], **offer_traits(page["text"]),
+            return {**safe_page(page, path), **({"company_url": ORIGIN + company["path"]} if company else {}), "reference": offer_reference(path), **offer_traits(page["text"]),
                     "forms": [{"id": f["id"], "fields": form_fields(f)} for f in page["forms"] if f["method"] == "POST"]}
         if command == "registration-preview":
             page = read(path, account=True)

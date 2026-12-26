@@ -59,6 +59,19 @@ def test_registration_preview_can_inspect_a_public_offer_without_fetching_either
     assert "synthetic" not in json.dumps(out)
 
 
+@pytest.mark.parametrize("path", ["/ingeniero-rf-senior/angular/rf-0123456789abcdefghij", "/Desarrollador/Angular/RF-0123456789abcdefghij"])
+def test_the_offer_reference_is_the_last_segment_in_any_case(cli, path):
+    reference, offer = "0123456789abcdefghij", "https://www.tecnoempleo.com" + path
+    cli.login()
+    assert cli.m.offer_links({"links": [{"path": path, "label": "Oferta"}]})[0]["reference"] == reference
+    assert cli.run("validar-inscripcion", offer)[1]["data"]["first_step"]["query"][0] == ["refer", reference]
+    assert cli.run("ver-oferta", offer, http={path: {"body": page_html(title="Oferta")}})[1]["data"]["reference"] == reference
+    form = cli.tmp / "form.json"
+    form.write_text((ROOT / "fixtures/enviar-form.json").read_text().replace("0" * 20, reference))
+    code, out = cli.run("apply", offer, "--form-file", str(form))
+    assert code == 0, out
+
+
 def test_success_envelope_from_the_offline_doctor(cli):
     code, out = cli.run("doctor")
     assert code == 0 and out["schema_version"] == 2 and out["ok"] is True and out["error"] is None

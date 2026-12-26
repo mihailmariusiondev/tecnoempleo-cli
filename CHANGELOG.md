@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The reference of an offer is the last segment of its URL, in any case: a title with `rf-` in it gave a wrong one, and `/RF-…` ended in a local error.
 - A session taken from the user's Chrome: a block page that the site sends with a 200 to the account check starts the cool-down, also a Cloudflare or DataDome one in another language.
 - A 403 or 429 whose page was cut half-way starts the cool-down like a whole one: it was a retryable network error, and the next request went out at once.
 - `mis-candidaturas`: two applications with the same title each keep their own company and status. Both used to carry the first one's.
