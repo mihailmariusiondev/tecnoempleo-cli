@@ -125,7 +125,7 @@ wheels = [
 [[package]]
 name = "cli-session"
 version = "0.1.0"
-source = { git = "https://github.com/mihailmariusiondev/cli-session?rev=b1cef125bca818d9d087fb6f2848d86249af5597#b1cef125bca818d9d087fb6f2848d86249af5597" }
+source = { git = "https://github.com/mihailmariusiondev/cli-session?rev=0f9b8b57a95ef12e65169c0d9eef8b5119fc6274#0f9b8b57a95ef12e65169c0d9eef8b5119fc6274" }
 dependencies = [
     { name = "curl-cffi" },
     { name = "yt-dlp" },
@@ -306,7 +306,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "beautifulsoup4", specifier = "==4.15.0" },
-    { name = "cli-session", git = "https://github.com/mihailmariusiondev/cli-session?rev=b1cef125bca818d9d087fb6f2848d86249af5597" },
+    { name = "cli-session", git = "https://github.com/mihailmariusiondev/cli-session?rev=0f9b8b57a95ef12e65169c0d9eef8b5119fc6274" },
     { name = "html5lib", specifier = "==1.1" },
     { name = "soupsieve", specifier = ">=4.0" },
 ]
