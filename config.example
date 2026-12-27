@@ -3,3 +3,7 @@
 # TECNOEMPLEO_CHROME_PROFILE=~/.config/google-chrome
 # TECNOEMPLEO_CV_ID=
 # TECNOEMPLEO_USER_AGENT=
+# To let a read sign that Chrome in again when its session is over: its DevTools address, the command that starts it, the Bitwarden item id.
+# TECNOEMPLEO_CDP=http://127.0.0.1:9222
+# TECNOEMPLEO_CHROME_START=
+# TECNOEMPLEO_BITWARDEN_ITEM=

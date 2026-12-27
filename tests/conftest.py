@@ -100,7 +100,8 @@ def cli(tmp_path, monkeypatch, capsys):
     for name in ("XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(name, str(tmp_path))
     monkeypatch.delenv("TECNOEMPLEO_MIN_INTERVAL_MS", raising=False)
-    monkeypatch.delenv("TECNOEMPLEO_USER_AGENT", raising=False)
+    for name in ("TECNOEMPLEO_USER_AGENT", "TECNOEMPLEO_CDP", "TECNOEMPLEO_CHROME_START", "TECNOEMPLEO_BITWARDEN_ITEM"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("TECNOEMPLEO_COORDINATION_LOCK", raising=False)
     spec = importlib.util.spec_from_loader("tecnoempleo_under_test", importlib.machinery.SourceFileLoader("tecnoempleo_under_test", str(ROOT / "tecnoempleo")))
     module = importlib.util.module_from_spec(spec)
@@ -130,6 +131,7 @@ def cli(tmp_path, monkeypatch, capsys):
             return types.SimpleNamespace(status_code=reply.get("status", 200), headers=Headers(lines), content=body if isinstance(body, bytes) else body.encode())
 
     monkeypatch.setattr(cli_session.session.curl, "Session", FakeCurl)
+    monkeypatch.setattr("cli_session.signin.enter", lambda *a: pytest.fail("the suite reached the real Chrome"))  # curl_cffi is not stopped by pytest-socket
     monkeypatch.setattr(cli_session.jar, "chrome_cookies", lambda chrome_dir, domain, profile="Default": h.chrome.get(str(chrome_dir), []))
     monkeypatch.setattr(cli_session.pacing, "time", types.SimpleNamespace(sleep=lambda s: None, time=__import__("time").time))
     return h

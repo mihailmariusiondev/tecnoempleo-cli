@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `TECNOEMPLEO_CDP`: a read whose session is over in the user's Chrome too signs that Chrome in again and is repeated once.
 - The reference of an offer is the last segment of its URL, in any case: a title with `rf-` in it gave a wrong one, and `/RF-…` ended in a local error.
 - `auth login FILE` without `--cookie-file` is a usage error: the file was ignored and the Chrome session imported instead.
 - A session taken from the user's Chrome: a block page that the site sends with a 200 to the account check starts the cool-down, also a Cloudflare or DataDome one in another language.

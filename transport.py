@@ -1,13 +1,14 @@
-"""Paced plain-HTTP reads and writes with the session of the user's Chrome profile: no browser, no sign-in (the login page needs a browser)."""
+"""Paced plain-HTTP reads and writes with the session of the user's Chrome profile: no browser, except to sign that Chrome in again when its own session is over (`sign_in`, only when it is set up)."""
 import json
 import os
 import re
 import secrets
+import shlex
 from pathlib import Path
 
 import cli_session.jar as chrome_jar
 from cli_session import (
-    Blocked, CoolingDown, LoggedOut, NotInstalled, Pacer, Session, entries_from_jar, jar_from_entries, read_jar, renew_from_chrome, save_jar, user_agent,
+    Blocked, CoolingDown, LoggedOut, NotInstalled, Pacer, Session, entries_from_jar, jar_from_entries, read_jar, renew_from_chrome, save_jar, sign_in_chrome, user_agent,
 )
 from cli_session.chrome import impersonation
 from cli_session.session import Reply, default_classify, send
@@ -143,11 +144,18 @@ def import_from_chrome():
     account_file().unlink(missing_ok=True)
 
 
+def sign_in():
+    """The user's running Chrome signed in again: TECNOEMPLEO_CDP is its DevTools address. The account page shows the form to who is signed out."""
+    cdp = setting("TECNOEMPLEO_CDP")
+    return bool(cdp) and sign_in_chrome(jar_file(), ACCOUNT_PAGE, DOMAIN, item=setting("TECNOEMPLEO_BITWARDEN_ITEM"), start=shlex.split(setting("TECNOEMPLEO_CHROME_START")), cdp=cdp, same_account=same_account)
+
+
 def load_jar():
     """The saved session; with none, the user's Chrome once."""
     if not read_jar(jar_file()):
+        signed = lambda: any(e["name"] == "te_sesion_token" for e in read_jar(jar_file()))
         renew_from_chrome(jar_file(), chrome_profile(), DOMAIN, same_account=same_account)
-        if not any(e["name"] == "te_sesion_token" for e in read_jar(jar_file())):
+        if not signed() and not (sign_in() and signed()):
             raise CliError(3, "No signed-in Tecnoempleo session in the user's Chrome profile.", None, OPEN_CHROME)
     return jar_from_entries(read_jar(jar_file()))
 
@@ -227,7 +235,7 @@ class Browser:
         self.public_read = public_read
         self.renewed = self.nothing_newer = self.no_session = False
         self.probe = None
-        self.site = Session(pacer(), jar_file(), chrome_profile(), load=load_jar, renew=self.renew)
+        self.site = Session(pacer(), jar_file(), chrome_profile(), load=load_jar, renew=self.renew, sign_in=sign_in)
 
     def renew(self):
         """The user's Chrome files again (local disk, no network), once per command."""
@@ -269,9 +277,9 @@ class Browser:
         except CliError as stop:  # no usable session: nothing was sent
             raise failed(stop.code, stop.args[0], stop.http, stop.next_step) from None
         except Blocked as stop:
-            pacer().halt(stop.verdict, stop.reply.headers.get("retry-after"))  # cli_session has written it, but not when same_account met the refusal
+            pacer().halt(stop.verdict, stop.reply and stop.reply.headers.get("retry-after"))  # cli_session has written it, but not when same_account met the refusal
             raise failed(5, "Tecnoempleo returned an unclassified public redirect. Stopped without following it; cooldown saved."
-                         if probe.unclassified else "Tecnoempleo asked this client to back off. No retry was sent.", stop.reply.status, None, stop.write_happened == "unknown") from None
+                         if probe.unclassified else "Tecnoempleo asked this client to back off. No retry was sent.", stop.reply and stop.reply.status, None, stop.write_happened == "unknown") from None
         except LoggedOut as stop:
             raise failed(3, "No signed-in Tecnoempleo session in the user's Chrome profile." if self.no_session
                          else "The Tecnoempleo session expired and the user's Chrome holds no newer one." if self.nothing_newer

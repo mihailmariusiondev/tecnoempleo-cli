@@ -559,6 +559,32 @@ def test_chrome_profile_with_no_signed_in_session_is_exit_3_with_the_open_chrome
     assert cli.requests == []
 
 
+@pytest.mark.parametrize("saved", [True, False])
+def test_a_session_over_in_chrome_too_signs_in_once_and_a_write_never_does(cli, tmp_path, monkeypatch, saved):
+    monkeypatch.setenv("TECNOEMPLEO_CDP", "http://127.0.0.1:1")
+    entered = []
+    monkeypatch.setattr("cli_session.signin.enter", lambda *a: entered.append(a) or [{"name": "te_sesion_token", "value": "signed-again", "domain": ".www.tecnoempleo.com", "path": "/", "secure": True, "expires": -1}])
+    if saved:
+        cli.login()
+    (tmp_path / "empty-profile").mkdir()
+    segui = lambda: {"body": account_page(7)} if "signed-again" in cli.requests[-1]["cookie"] else LOGGED_OUT
+    code, out = cli.run("mis-candidaturas", profile=tmp_path / "empty-profile", http={"/profesionales/segui.php": segui, "/profesionales/candidat.php": {"body": account_page(7)}})
+    assert code == 0 and len(entered) == 1, out
+    args, reference = apply_args(tmp_path, "--send")
+    (tmp_path / "tecnoempleo-cli/cookies.json.signin").unlink()
+    http = {"/profesionales/segui.php": listing(), "/desarrollador/angular/rf-00000000000000000000": offer_page(reference), "/enviar.php": {"status": 401}}
+    code, out = cli.run(*args, profile=tmp_path / "empty-profile", http=http)
+    assert code == 3 and len(cli.sent()) == 1 and len(entered) == 1, out
+
+
+def test_a_challenge_at_the_sign_in_is_exit_5_and_starts_the_cooldown(cli, tmp_path, monkeypatch):
+    monkeypatch.setenv("TECNOEMPLEO_CDP", "http://127.0.0.1:1")
+    def challenge(*_): raise cli.m.transport.Blocked("challenge")
+    monkeypatch.setattr("cli_session.signin.enter", challenge)
+    (tmp_path / "empty-profile").mkdir()
+    assert cli.run("mis-candidaturas", profile=tmp_path / "empty-profile")[0] == 5 and cli.requests == []
+
+
 def test_auth_login_without_a_file_copies_the_session_from_the_chrome_profile_and_prints_no_value(cli):
     code, out = cli.run("auth", "login", profile=cli.chrome_profile())
     assert code == 0, out

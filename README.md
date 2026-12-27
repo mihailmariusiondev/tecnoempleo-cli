@@ -117,7 +117,7 @@ tecnoempleo auth login --cookie-file FILE|-     # or a JSON cookie list (name, v
 tecnoempleo mis-candidaturas
 ```
 
-Cookies and the User-Agent they came from are kept 0600 in `${XDG_DATA_HOME:-~/.local/share}/tecnoempleo-cli/cookies.json`; cookies the site rotates are written back. `auth status` shows names only, `auth logout` deletes the file. The ids of the account's CVs, seen on its own pages, are kept beside it in `account.json`: when a session ends, the one in the user's Chrome is taken only if its account page links to one of them (one more request), else exit 3. `auth login` takes whatever account Chrome holds. Reads and writes (`apply --send`, the help search) go over HTTP; a POST carries the jar cookies and an `Origin` header and redirects are never followed. A logged-out session is exit 3 with the reason: signing in needs the managed challenge, which no HTTP client passes.
+Cookies and the User-Agent they came from are kept 0600 in `${XDG_DATA_HOME:-~/.local/share}/tecnoempleo-cli/cookies.json`; cookies the site rotates are written back. `auth status` shows names only, `auth logout` deletes the file. The ids of the account's CVs, seen on its own pages, are kept beside it in `account.json`: when a session ends, the one in the user's Chrome is taken only if its account page links to one of them (one more request), else exit 3. `auth login` takes whatever account Chrome holds. Reads and writes (`apply --send`, the help search) go over HTTP; a POST carries the jar cookies and an `Origin` header and redirects are never followed. A logged-out session is exit 3 with the reason: signing in needs a browser: the running Chrome does it when `TECNOEMPLEO_CDP` is set.
 
 ## Advanced: endpoint commands
 
@@ -132,6 +132,9 @@ Here `<tool>` is `tecnoempleo-cli`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `TECNOEMPLEO_CHROME_PROFILE` | `~/.config/google-chrome` | Chrome user-data dir holding the signed-in Tecnoempleo session; read from its files, never launched |
+| `TECNOEMPLEO_CDP` | unset | DevTools address of that running Chrome. When set, a read whose session is over in Chrome too opens the account page in a background tab, signs in once and is repeated; a write never does. It stops at a challenge |
+| `TECNOEMPLEO_CHROME_START` | unset | Command that makes sure that Chrome is running |
+| `TECNOEMPLEO_BITWARDEN_ITEM` | unset | Bitwarden item id of the login; without it only a session the site still remembers comes back |
 | `TECNOEMPLEO_USER_AGENT` | the one saved with the cookies (the profile's Chrome version) | Overrides the User-Agent header of the HTTP transport |
 | `TECNOEMPLEO_CV_ID` | unset | your CV version (`idversion_curri` in the CV page URL), used by `mis-cvs`, the CV editors and their previews when `--cv` is not given; without either they exit 2 |
 
@@ -202,7 +205,7 @@ Run `uv sync --locked --python 3.12 && uv run --locked pytest` for the offline s
 
 ## Troubleshooting
 
-- Exit 3 `session`: the session expired and the user's Chrome profile holds no newer one (open Tecnoempleo once in the user's Chrome).
+- Exit 3 `session`: the session expired and the user's Chrome profile holds no newer one, and it could not sign in by itself (stderr says why; `TECNOEMPLEO_CDP`): open Tecnoempleo once in the user's Chrome.
 - Exit 5 `blocked`: wait out the cool-down or the other running command; never loop.
 - Exit 2 asking for `--cv`: pass `--cv N` or set `TECNOEMPLEO_CV_ID`.
 - Exit 4 `drift`: review the named response field and run `tecnoempleo drift` to check the recorded contract.
