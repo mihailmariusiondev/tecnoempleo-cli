@@ -21,7 +21,6 @@ Or run the checkout's root file `./tecnoempleo`: its `uv run --script` header in
 
 Use `tecnoempleo COMMAND --help` for each command's arguments.
 
-<!-- command-inventory:start -->
 ```text
 Usage: tecnoempleo [--json] [--soft-drift] COMMAND [ARGS]
 
@@ -105,7 +104,6 @@ Output is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable
 
 Advanced: `tecnoempleo api --help` lists the 78 endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.
 ```
-<!-- command-inventory:end -->
 
 No read or preview reaches the registration routes (`/validacion_enviar.php`, `/enviar.php`): a GET there can register an application, so the transport refuses it. `abrir-inscripcion` (the `GET /enviar.php` endpoint command) is always blocked, offline. `apply` works only from a saved form (`--form-file`), posting only with `--send`.
 
@@ -201,7 +199,7 @@ There is no `withdraw` command: no saved capture of the candidate site shows a w
 
 ## Tests
 
-Run `uv sync --locked --python 3.12 && uv run --locked pytest` for the offline suite. It blocks sockets and answers every page read from a recorder. Run `uv run --locked python scripts/command-inventory.py --check` to verify the generated help, or omit `--check` to regenerate it. CI checks the README and runs Gitleaks and TruffleHog on the committed tree.
+Run `uv sync --locked --python 3.12 && uv run --locked pytest` for the offline suite. It blocks sockets and answers every page read from a recorder. CI runs Gitleaks and TruffleHog on the committed tree.
 
 ## Troubleshooting
 
