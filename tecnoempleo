@@ -149,6 +149,26 @@ def cv_version(flags):
     return value
 
 
+HELP_NOTES = r"""
+
+Using it:
+- Cookies are copied from the user's Chrome profile (TECNOEMPLEO_CHROME_PROFILE); the CLI cannot sign in by itself (the login page needs a browser): on exit 3 open Tecnoempleo once in that Chrome and retry, never paste cookies. Stop on a challenge or rate limit.
+- buscar-empleo gives the filter codes (NAME=VALUE, not flags). A province search (pr=) also lists every 100% remote offer: filter on remote, or add en_remoto=2,3 for local ones. redirected true: no results. Lists return the whole page; truncated: note says how to get more (--page N, or drop --limit). Page mis-candidaturas until next_url is null. Endpoint and fixture table: docs/endpoints.md; check the evidence type before treating a form capture as a response.
+- external true on ver-oferta or validar-inscripcion: «Inscribirme a Oferta» registers at once and leaves for the employer's site. Finish the application there, record the url the click landed on, and do not count it complete because mis-candidaturas shows it.
+- announced_questions lists the questions of the description; other mandatory ones appear only on the final form, and apply skips with question_fields until each is answered.
+- `validar-inscripcion --dry-run` gives the offline route template, --live-form the offer's registration control. apply needs a saved native form (--form-file); never fetch the two registration GET routes (a GET there can itself register the application). There is no withdraw: the site shows no such control.
+- The JSON of each command: fixtures/outputs/COMMAND.json.
+
+Writing:
+- `apply --send` needs the user's approval of the exact text and fixed answers. A CV editor or account form (never e-mail or password) sends with --confirm --fields FILE, values the user approved: it reads the live form, sends once and reads it back (verified). responder-cuestionario only previews. Previews use a shipped sample or template unless --live-form or --form-file FILE.
+- Exit 5: stop the batch. Exit 6 after apply --send: the application may exist, also when the site answered with a block: check mis-candidaturas, never resend.
+- Captured forms, questionnaire links and account answers are private (mi-cuenta returns visible page text).
+
+Errors and scripts:
+- Read ok, outcome, exit_code and error.next_step, not the message text. drift --live exits 1 when a pinned public asset changed; exit 4 drift names the changed field. `selftest --live` checks the read tasks in the signed-in session.
+- In a pipe use `set -o pipefail`; never `| head -c` the JSON: use jq or --limit."""
+
+
 def help_text(command=None):
     if command:
         entry = NATIVE[command]
@@ -169,7 +189,7 @@ def help_text(command=None):
             "\n\nWrites preview by default; --dry-run is explicit preview. A CV editor or account form (guardar-*, anadir-*, crear-cv, mover-candidaturas...) is sent once with --confirm and --fields, then read back; apply sends with --send. Never sent: the questionnaire answer, e-mail and password change, account closure, spontaneous CV and the registration routes." +
             "\nA missing or rejected session is re-read once from the user's Chrome profile files (no browser is started); if that has none, exit 3: open Tecnoempleo once in the user's Chrome." +
             "\nOutput is always one JSON envelope (exit 0 ok, 2 usage, 3 session, 4 unavailable, 5 blocked, 6 sent but unconfirmed). COMMAND --help shows options." +
-            f"\n\nAdvanced: `tecnoempleo api --help` lists the {len(endpoint_commands())} endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`.")
+            f"\n\nAdvanced: `tecnoempleo api --help` lists the {len(endpoint_commands())} endpoint commands; call them as `tecnoempleo api COMMAND` or `tecnoempleo COMMAND`." + HELP_NOTES)
 
 
 def usage_of(command):
