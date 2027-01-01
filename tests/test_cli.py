@@ -905,6 +905,25 @@ def test_a_full_count_is_busy_not_a_block(cli, tmp_path, monkeypatch, command):
     assert not cli.requests
 
 
+def test_a_full_count_says_busy_by_itself_and_never_holds_the_proof_of_a_send(cli, tmp_path, monkeypatch):
+    """The real count, with a cap of one request an hour: a wait over two minutes is «busy», not a sleep of an hour."""
+    from cli_session import pacing
+
+    cli.login()
+    args, reference = apply_args(tmp_path, "--send")
+    http = {"/profesionales/segui.php": listing(), "/desarrollador/angular/rf-00000000000000000000": offer_page(reference), "/enviar.php": {"status": 302, "headers": {"location": "/profesionales/segui.php"}}}
+    pacing.CAPS.write_text('{"tecnoempleo": {"hour": 1000}}')
+    cli.run(*args, http=http)
+    reads_before_the_send = next(i for i, r in enumerate(cli.requests) if r in cli.sent())
+    sent_requests = len(cli.requests)
+    (cli.tmp / "counts/tecnoempleo.json").unlink()
+    pacing.CAPS.write_text(json.dumps({"tecnoempleo": {"hour": reads_before_the_send + 1}}))  # the send takes the last place
+    code, out = cli.run(*args, http=http)
+    assert (len(cli.requests), len(cli.sent())) == (sent_requests, 1), out  # the proof went although the hour was full
+    code, out = cli.run("mi-cuenta", http={})
+    assert (code, out["error"]["reason"], out["error"]["write_happened"]) == (5, "busy", False), out
+
+
 def test_a_full_count_after_a_send_is_in_doubt_never_busy(cli, tmp_path, monkeypatch):
     """Who reads «busy, nothing sent» sends again: once a change has left, a full count can only mean that how it ended is unknown."""
     import time

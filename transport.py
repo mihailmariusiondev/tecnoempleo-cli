@@ -4,6 +4,8 @@ import os
 import re
 import secrets
 import shlex
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import cli_session.jar as chrome_jar
@@ -102,7 +104,7 @@ def same_account(saved, fresh):
     jar, seen = jar_from_entries(fresh), set()
     try:
         for _ in (0, 1):  # an unknown session id is first signed in by a redirect to the same page (Probe.classify, handshake)
-            count().take()  # no turn of the pacer here
+            count().take(deadline=time.time() + 120, over_cap=proving)  # no turn of the pacer here
             reply = Reply(*send(jar, "GET", ACCOUNT_PAGE, headers_for(False, False), impersonate=impersonation(chrome_profile())))
             if (verdict := default_classify(reply)) in ("challenge", "rate_limited"):
                 raise Blocked(verdict, reply)
@@ -138,13 +140,29 @@ def count():
     return Count("tecnoempleo")
 
 
+proving = False  # a write has had its turn: what follows proves it, so it is counted and never held at the cap
+
+
+class Waits(Pacer):
+    """A full count is waited out two minutes at most, then «busy»."""
+
+    @contextmanager
+    def turn(self):
+        global proving
+        with super().turn(deadline=time.time() + 120, over_cap=proving) as cool:
+            try:
+                yield cool
+            finally:
+                proving = write_sent
+
+
 def pacer():
     """Pacing clock and cool-down in one file under flock: one command at a time, one to three seconds apart (TECNOEMPLEO_MIN_INTERVAL_MS: exactly that)."""
     try:
         seconds = float(os.environ.get("TECNOEMPLEO_MIN_INTERVAL_MS") or 0) / 1000
     except ValueError:
         seconds = 0
-    return Pacer(state_file(), (seconds, seconds) if seconds > 0 else (1.0, 3.0), count())
+    return Waits(state_file(), (seconds, seconds) if seconds > 0 else (1.0, 3.0), count())
 
 
 def cookie_names():

@@ -3,7 +3,7 @@
 ## Unreleased
 
 - `cli-session` 0.2.0: every request is added to the count the site tools share, and waits there when the user's caps file sets a figure for Tecnoempleo. `soupsieve` is pinned.
-- A full count is exit 5 with `error.reason` `busy` (it said a cool-down was active), so a caller can tell it from a block.
+- A full count is exit 5 with `error.reason` `busy` (it said a cool-down was active), so a caller can tell it from a block. A full count is waited out two minutes at most; the reads that prove a change already sent are never held.
 - `TECNOEMPLEO_CDP`: a read whose session is over in the user's Chrome too signs that Chrome in again and is repeated once.
 - The reference of an offer is the last segment of its URL, in any case: a title with `rf-` in it gave a wrong one, and `/RF-…` ended in a local error.
 - `auth login FILE` without `--cookie-file` is a usage error: the file was ignored and the Chrome session imported instead.

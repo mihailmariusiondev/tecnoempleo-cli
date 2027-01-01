@@ -1167,7 +1167,7 @@ def run(argv):
 def main():
     getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # a stopped write still gets its envelope
-    transport.write_sent = False
+    transport.write_sent = transport.proving = False
     try:
         return run([a for a in sys.argv[1:] if a not in ("--json", "--soft-drift")]) or 0
     except (Exception, KeyboardInterrupt) as error:  # noqa: BLE001 -- every stop leaves as the one envelope
