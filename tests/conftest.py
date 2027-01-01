@@ -11,9 +11,9 @@ import cli_session.jar
 import cli_session.pacing
 import cli_session.session
 import pytest
+from cli_session import installed
 from curl_cffi.requests import Headers
 from curl_cffi.requests.exceptions import RequestException
-from cli_session import installed
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -104,6 +104,7 @@ def cli(tmp_path, monkeypatch, capsys):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("TECNOEMPLEO_COORDINATION_LOCK", raising=False)
     spec = importlib.util.spec_from_loader("tecnoempleo_under_test", importlib.machinery.SourceFileLoader("tecnoempleo_under_test", str(ROOT / "tecnoempleo")))
+    assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     h = Harness(module, capsys, monkeypatch, tmp_path)
@@ -138,6 +139,8 @@ def cli(tmp_path, monkeypatch, capsys):
 
 
 @pytest.fixture(autouse=True)
-def checkout_counts_as_installed(monkeypatch):
+def checkout_counts_as_installed(monkeypatch, tmp_path):
     """cli_session refuses live traffic outside a mise install; the suite never has any (sockets are disabled), so its checkout venv counts as one."""
     monkeypatch.setattr(installed, "INSTALLS", Path(installed.__file__).resolve().parent.parent)
+    monkeypatch.setattr(cli_session.pacing, "COUNTS", tmp_path / "counts")  # the shared count and its caps are the user's
+    monkeypatch.setattr(cli_session.pacing, "CAPS", tmp_path / "caps.json")

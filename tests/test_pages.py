@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from pages import Url, form_encode, same_origin
 
 FIXTURES = Path(__file__).parent / "fixtures"

@@ -15,7 +15,7 @@ DEFERRED = {"ver-oferta", "ver-empresa", "informacion-del-proceso", "ver-cv-en-t
 def run_selftest(tasks, routes, live, cli):
     rows, results, halted, session_unavailable = [], {}, None, None
     for command in [t for t in tasks if t not in DEFERRED] + [t for t in tasks if t in DEFERRED]:
-        def report(status, reason, field=None):
+        def report(status, reason, field=None, command=command):
             rows.append({"command": command, "status": status, "reason": reason, **({"field": field} if field else {})})
 
         if not live:
@@ -48,7 +48,7 @@ def run_selftest(tasks, routes, live, cli):
                 rows[-1].update(status="fail", reason="The prerequisite reads failed")
             continue
         time.sleep(10)
-        invocation = [sys.executable, str(cli), "--json", command, *args]
+        invocation = [sys.executable, str(cli), "--json", command, *map(str, args)]
         if os.environ.get("TECNOEMPLEO_COORDINATION_LOCK"):
             invocation = ["flock", "-o", "-w", "45", os.environ["TECNOEMPLEO_COORDINATION_LOCK"], *invocation]
         try:

@@ -8,9 +8,23 @@ from pathlib import Path
 
 import cli_session.jar as chrome_jar
 from cli_session import (
-    Blocked, CoolingDown, LoggedOut, NotInstalled, Pacer, Session, entries_from_jar, jar_from_entries, read_jar, renew_from_chrome, save_jar, sign_in_chrome, user_agent,
+    Blocked,
+    Busy,
+    CoolingDown,
+    LoggedOut,
+    NotInstalled,
+    Pacer,
+    Session,
+    entries_from_jar,
+    jar_from_entries,
+    read_jar,
+    renew_from_chrome,
+    save_jar,
+    sign_in_chrome,
+    user_agent,
 )
 from cli_session.chrome import impersonation
+from cli_session.pacing import Count
 from cli_session.session import Reply, default_classify, send
 
 from pages import ORIGIN, Url, form_encode, form_parse, parse_page
@@ -25,6 +39,7 @@ class CliError(Exception):
     def __init__(self, code, message, http=None, next_step=None):
         super().__init__(message)
         self.code, self.http, self.next_step = code, http, next_step
+        self.reason = None  # "busy": the count of all programs is full, which is not a block
         self.drift = False
         self.details = self.response_field = None
 
@@ -87,6 +102,7 @@ def same_account(saved, fresh):
     jar, seen = jar_from_entries(fresh), set()
     try:
         for _ in (0, 1):  # an unknown session id is first signed in by a redirect to the same page (Probe.classify, handshake)
+            count().take()  # no turn of the pacer here
             reply = Reply(*send(jar, "GET", ACCOUNT_PAGE, headers_for(False, False), impersonate=impersonation(chrome_profile())))
             if (verdict := default_classify(reply)) in ("challenge", "rate_limited"):
                 raise Blocked(verdict, reply)
@@ -103,9 +119,23 @@ def same_account(saved, fresh):
     return True
 
 
+def cooled(stop, make=CliError):
+    """A CoolingDown as the CliError; a full count says «busy», the word a caller reads to tell it from a block."""
+    if not isinstance(stop, Busy):
+        return make(5, "Tecnoempleo cooldown is active.")
+    error = make(5, "Tecnoempleo is at the request cap of all programs: this request was not sent.", None, "Run the command again later.")
+    error.reason = "busy"
+    return error
+
+
 def state_file():
     """In XDG_STATE_HOME so a reboot does not wipe an active cool-down."""
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "tecnoempleo-cli/rate"
+
+
+def count():
+    """Every request to the site, in the one total of all programs."""
+    return Count("tecnoempleo")
 
 
 def pacer():
@@ -114,7 +144,7 @@ def pacer():
         seconds = float(os.environ.get("TECNOEMPLEO_MIN_INTERVAL_MS") or 0) / 1000
     except ValueError:
         seconds = 0
-    return Pacer(state_file(), (seconds, seconds) if seconds > 0 else (1.0, 3.0))
+    return Pacer(state_file(), (seconds, seconds) if seconds > 0 else (1.0, 3.0), count())
 
 
 def cookie_names():
@@ -222,7 +252,7 @@ class Probe:
         # A session cookie the server does not know yet is answered with a redirect to the same page plus `ecuenta=`: the one that carries the new
         # session id, already signed in by te_sesion_token. A dead token goes to /finsesion.php instead.
         self.handshake = bool(redirected and not self.public_read and target and target.origin == ORIGIN and target.pathname == self.url.pathname and target.get("ecuenta"))
-        if not self.public_read and (redirected or status == 401 or (status == 200 and self.account and not self.page["authenticated"]
+        if not self.public_read and (redirected or status == 401 or (status == 200 and self.account and self.page and not self.page["authenticated"]
                                                                    and not (self.signature and self.signature(self.page)))):
             return "logged_out"
         return "ok"
@@ -242,7 +272,7 @@ class Browser:
         if self.renewed:
             return False
         self.renewed = True
-        if self.probe.handshake:  # the jar already holds the new session id; Chrome's file copy of it is dead
+        if self.probe and self.probe.handshake:  # the jar already holds the new session id; Chrome's file copy of it is dead
             return True
         self.no_session = not any(c["name"] == "te_sesion_token" for c in chrome_jar.chrome_cookies(chrome_profile(), DOMAIN))
         self.nothing_newer = not renew_from_chrome(jar_file(), chrome_profile(), DOMAIN, same_account=same_account)
@@ -272,8 +302,8 @@ class Browser:
         write_sent = write_sent or write
         try:
             reply = self.site.request("POST" if update_body is not None else "GET", url.href, headers, body, idempotent=not write)
-        except CoolingDown:
-            raise failed(5, "Tecnoempleo cooldown is active.") from None
+        except CoolingDown as stop:
+            raise cooled(stop, failed) from None
         except CliError as stop:  # no usable session: nothing was sent
             raise failed(stop.code, stop.args[0], stop.http, stop.next_step) from None
         except Blocked as stop:
@@ -283,7 +313,7 @@ class Browser:
         except LoggedOut as stop:
             raise failed(3, "No signed-in Tecnoempleo session in the user's Chrome profile." if self.no_session
                          else "The Tecnoempleo session expired and the user's Chrome holds no newer one." if self.nothing_newer
-                         else "Tecnoempleo redirected or did not confirm the account session.", stop.reply.status, OPEN_CHROME, stop.write_happened == "unknown") from None
+                         else "Tecnoempleo redirected or did not confirm the account session.", stop.reply and stop.reply.status, OPEN_CHROME, stop.write_happened == "unknown") from None
         except OSError as stop:
             raise failed(4, "The Tecnoempleo request failed on the network.", None, "Check your network, then retry the read.", not isinstance(stop, NotInstalled)) from None
         if 300 <= reply.status < 400 and reply.status != 304 and (writing or probe.suggestion):
@@ -293,6 +323,7 @@ class Browser:
         if catalog:
             return {"status": 200, "catalog_options": catalog_options(reply.text)}
         known = known_cvs()
+        assert probe.page is not None  # a 200 that cli_session accepted went through classify, which reads the page
         if account and probe.page["authenticated"] and not cv_ids(probe.page) <= known:
             save_jar(account_file(), sorted(known | cv_ids(probe.page)))
         return {**probe.page, "status": 200}
@@ -321,10 +352,10 @@ class Browser:
         site = Session(pacer(), state_file().with_name("anonymous.json"), chrome_profile(), load=lambda: jar_from_entries([]), classify=asset_verdict)
         try:
             reply = site.request("GET", url, headers_for(False, False))
-        except CoolingDown:
-            raise CliError(5, "Tecnoempleo cooldown is active.") from None
+        except CoolingDown as stop:
+            raise cooled(stop) from None
         except Blocked as stop:
-            raise CliError(5, "Tecnoempleo refused the anonymous asset request. Stopped; cooldown saved.", stop.reply.status) from None
+            raise CliError(5, "Tecnoempleo refused the anonymous asset request. Stopped; cooldown saved.", stop.reply and stop.reply.status) from None
         except OSError:
             raise CliError(4, "A pinned Tecnoempleo asset could not be fetched.") from None
         return reply.status, reply.body

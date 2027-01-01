@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet --script
 # /// script
 # requires-python = ">=3.11.5"
-# dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve>=4.0", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@d5cc82c902300fa55abe18c05dacdce4bce75d2e"]
+# dependencies = ["beautifulsoup4==4.15.0", "html5lib==1.1", "soupsieve==4.1.5", "cli-session @ git+https://github.com/mihailmariusiondev/cli-session@cddc8d076c4f55ae123e18b930176275a1a4174b"]
 # ///
 """Tecnoempleo candidate CLI over plain HTTP with the session of the user's Chrome profile (no browser, no sign-in): job search, applications, messages, CV forms."""
 
@@ -21,9 +21,10 @@ from pathlib import Path
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # pages.py, transport.py... sit next to this file (repo root or installed package)
+from cli_session.cli import hint  # noqa: E402
+
 import selftest  # noqa: E402
 import transport  # noqa: E402
-from cli_session.cli import hint  # noqa: E402
 from pages import ORIGIN, Url, form_encode, trim  # noqa: E402
 from response_schema import response_drift  # noqa: E402
 from transport import CliError, browser_session, setting  # noqa: E402
@@ -1006,7 +1007,7 @@ def drift(live):
                 problems.append({"command": row["command"], "field": field})
     bundles = []
     for bundle in INVENTORY["bundles"] if live else []:
-        status, body = browser_session(lambda browser: browser.fetch_asset(bundle["url"]))
+        status, body = browser_session(lambda browser, url=bundle["url"]: browser.fetch_asset(url))
         text = body.decode("utf-8", errors="replace")
         result = {"url": bundle["url"], "http": status, "same_bytes": hashlib.sha256(body).hexdigest() == bundle["sha256"] if bundle.get("sha256") else None,
                   "missing_literals": [lit for lit in bundle["literals"] if lit not in text] if status == 200 else bundle["literals"]}
@@ -1169,7 +1170,9 @@ def main():
     transport.write_sent = False
     try:
         return run([a for a in sys.argv[1:] if a not in ("--json", "--soft-drift")]) or 0
-    except (Exception, KeyboardInterrupt) as error:
+    except (Exception, KeyboardInterrupt) as error:  # noqa: BLE001 -- every stop leaves as the one envelope
+        if isinstance(error, transport.Busy):  # the count filled outside a request of its own (the account check of a session renewal)
+            error = transport.cooled(error)
         known, interrupted = isinstance(error, CliError), isinstance(error, KeyboardInterrupt)
         unknown = transport.write_sent
         code = 6 if unknown else error.code if known else 1
@@ -1177,8 +1180,9 @@ def main():
         if not known and not interrupted:
             traceback.print_exc()
         outcome = "drift" if known and error.drift else name
+        busy = {"reason": error.reason} if known and error.reason and not unknown else {}
         emit({"schema_version": 2, "ok": False, "outcome": outcome, "exit_code": code, "data": None, "error": {
-            "code": "upstream" if unknown else outcome, "message": error.args[0] if known else "Interrupted." if interrupted else "Local Tecnoempleo CLI failure.", "retryable": retryable,
+            "code": "upstream" if unknown else busy.get("reason", outcome), **busy, "message": error.args[0] if known else "Interrupted." if interrupted else "Local Tecnoempleo CLI failure.", "retryable": retryable,
             "write_happened": "unknown" if unknown else False,
             "next_step": f"Check it with `tecnoempleo {read_back(sys.argv)}` before any retry (after the cool-down, if one started: tecnoempleo doctor shows it). Never resend automatically." if unknown else (error.next_step if known and error.next_step else next_step),
             "http": error.http if known else None, **({"details": error.details} if known and error.details is not None else {})}})

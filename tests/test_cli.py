@@ -9,9 +9,10 @@ import sys
 import types
 
 import pytest
-import selftest
 from conftest import OFFER, ROOT, page_html
 from pytest_socket import SocketBlockedError
+
+import selftest
 
 MANIFEST = json.loads((ROOT / "fixtures/manifest.json").read_text())
 ACCOUNT = page_html(title="Seguimiento de Candidaturas - tecnoempleo", authenticated=True, main_lines=["Mis candidaturas"])
@@ -878,3 +879,49 @@ def test_confirm_is_an_alias_of_send_and_marcar_notificaciones_leidas_sends_one_
     assert out["outcome"] == "preview" and cli.requests == []  # without --confirm nothing goes out
     code, out = cli.run("marcar-notificaciones-leidas", "--confirm", http={page: {"status": 302, "headers": {"location": "notificaciones.php"}}})
     assert code == 0 and out["data"]["transmitted"] is True and out["data"]["redirected_to"] == "notificaciones.php" and [r["path"] for r in cli.requests] == [page]
+
+
+def test_every_request_is_in_the_count_of_the_site(cli):
+    cli.login()
+    cli.run("mi-cuenta", http={"/profesionales/candidatos-home.php": {"body": page_html(authenticated=True)}})
+    assert cli.requests and len(json.loads((cli.tmp / "counts/tecnoempleo.json").read_text())) == len(cli.requests)
+
+
+@pytest.mark.parametrize("command", [("mi-cuenta",), None], ids=["read", "write"])
+def test_a_full_count_is_busy_not_a_block(cli, tmp_path, monkeypatch, command):
+    """A caller stops for the day on a block and tries again later on «busy»: it reads error.reason."""
+    import time
+
+    from cli_session import Busy, pacing
+
+    def full(count, *args, **kwargs):
+        raise Busy(time.time() + 3600)
+
+    cli.login()
+    args = command or apply_args(tmp_path, "--send")[0]
+    monkeypatch.setattr(pacing.Count, "take", full)
+    code, out = cli.run(*args, http={})
+    assert (code, out["error"]["reason"], out["error"]["code"], out["error"]["write_happened"]) == (5, "busy", "busy", False), out
+    assert not cli.requests
+
+
+def test_a_full_count_after_a_send_is_in_doubt_never_busy(cli, tmp_path, monkeypatch):
+    """Who reads «busy, nothing sent» sends again: once a change has left, a full count can only mean that how it ended is unknown."""
+    import time
+
+    from cli_session import Busy, pacing
+
+    take, refused = pacing.Count.take, []
+
+    def full_once_sent(count, *args, **kwargs):
+        if cli.sent():
+            refused.append(args)
+            raise Busy(time.time() + 3600)
+        return take(count, *args, **kwargs)
+    cli.login()
+    args, reference = apply_args(tmp_path, "--send")
+    http = {"/profesionales/segui.php": listing(), "/desarrollador/angular/rf-00000000000000000000": offer_page(reference), "/enviar.php": {"status": 302, "headers": {"location": "/profesionales/segui.php"}}}
+    monkeypatch.setattr(pacing.Count, "take", full_once_sent)
+    code, out = cli.run(*args, http=http)
+    assert unconfirmed(code, out) and len(cli.sent()) == 1, out
+    assert refused  # the read that proves the send did meet the full count

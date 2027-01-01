@@ -3,6 +3,7 @@ import copy
 import json
 
 from conftest import ROOT
+
 from response_schema import response_drift
 
 SCHEMAS = json.loads((ROOT / "fixtures/response-schema.json").read_text())["$defs"]
@@ -65,7 +66,7 @@ def test_missing_null_and_wrong_type_required_fields_in_at_least_20_recorded_rea
             expected = "data" + "".join(f"[{p}]" if isinstance(p, int) else f".{p}" for p in parent) + "." + key
             types = [b.get("type") for b in prop.get("anyOf", [prop])]
             wrong = next(v for t, v in {"boolean": False, "integer": -42, "string": "invalid", "array": [], "object": {"mutated": True}}.items() if t not in types)
-            for mutate in (lambda o: o.pop(key), lambda o: o.__setitem__(key, None), lambda o: o.__setitem__(key, wrong)):
+            for mutate in (lambda o, key=key: o.pop(key), lambda o, key=key: o.__setitem__(key, None), lambda o, key=key, wrong=wrong: o.__setitem__(key, wrong)):
                 copied = copy.deepcopy(data)
                 owner = copied
                 for part in parent:
